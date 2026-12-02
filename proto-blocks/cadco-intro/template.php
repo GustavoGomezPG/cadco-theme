@@ -103,7 +103,7 @@ $headSize  = $sizePick === 'large'
 $textMain  = $isDark ? 'text-white' : 'text-true-black';
 
 $wrapper = get_block_wrapper_attributes([
-    'class' => 'cadco-intro ' . ($isDark ? 'cadco-intro--dark ' : '') . 'w-full ' . $pad . ' ' . $surface,
+    'class' => 'cadco-intro ' . ($isDark ? 'cadco-intro--dark ' : '') . ($flush ? 'cadco-intro--flush ' : '') . 'w-full ' . $pad . ' ' . $surface,
 ]);
 
 /**

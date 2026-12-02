@@ -294,7 +294,9 @@ $panel_id = static function (string $key): string {
                          item. The supporting line is the linked page's excerpt or
                          the linked term's description — see
                          cadco_resolve_nav_description(). */ ?>
-                <div class="grid grid-cols-1 sm:grid-cols-2">
+                <?php /* One column per card (style.css), so a third card sits beside
+                         the other two instead of wrapping under them. */ ?>
+                <div class="cadco-header__mini-grid grid grid-cols-1" style="--cadco-mini-cols: <?php echo (int) count($miniCards); ?>">
                     <?php foreach ($miniCards as $card) : ?>
                         <?php /* Capped at the design's 278px card. Without it the card
                                  grows to fit the description on one line, which pushed the

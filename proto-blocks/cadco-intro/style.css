@@ -55,3 +55,21 @@
 .cadco-intro--dark {
     box-shadow: 0 1px 0 0 #000, 0 -1px 0 0 #00203a;
 }
+
+/* A flush call to action takes its top space from the section above it, which
+   holds when that is the related-products or child-products rail. On a product
+   with neither (X-PRO, for one), the resources section comes straight before
+   it instead, and that one ends on its divider rule with no padding under it,
+   so the heading sat right on the rule. The same when the tinted specifications
+   band is the last thing before it. Give it the rail's 109px there. */
+.cadco-product-resources + .cadco-intro.cadco-intro--flush,
+.cadco-product-specs + .cadco-intro.cadco-intro--flush {
+    padding-top: 80px;
+}
+
+@media (min-width: 768px) {
+    .cadco-product-resources + .cadco-intro.cadco-intro--flush,
+.cadco-product-specs + .cadco-intro.cadco-intro--flush {
+        padding-top: 109px;
+    }
+}

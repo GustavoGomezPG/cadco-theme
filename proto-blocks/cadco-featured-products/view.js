@@ -249,6 +249,38 @@
 		paint();
 
 		/* ---------------------------------------------------------------
+		   Previous / next buttons
+		   ---------------------------------------------------------------
+
+		   They live beside the track, not in it, so they are found from the
+		   track's wrapper. Each press centres the neighbouring card; the loop's
+		   copies make "previous" from the first product land on the last one. */
+
+		var stopAutoplay = function () {};
+		var nav = track.parentNode && track.parentNode.querySelector('[data-featured-nav]');
+
+		if (nav) {
+			var step = function (direction) {
+				stopAutoplay();
+
+				var target = (centredIndex() + direction + cards.length) % cards.length;
+
+				track.scrollTo({
+					left: scrollLeftToCentre(cards[target]),
+					behavior: prefersReducedMotion() ? 'auto' : 'smooth'
+				});
+			};
+
+			var prev = nav.querySelector('[data-featured-prev]');
+			var next = nav.querySelector('[data-featured-next]');
+
+			if (prev) { prev.addEventListener('click', function () { step(-1); }); }
+			if (next) { next.addEventListener('click', function () { step(1); }); }
+
+			nav.removeAttribute('hidden');
+		}
+
+		/* ---------------------------------------------------------------
 		   Autoplay
 		   --------------------------------------------------------------- */
 
@@ -337,6 +369,9 @@
 			abandoned = true;
 			pause();
 		}
+
+		// Pressing previous or next is taking over, the same as a swipe.
+		stopAutoplay = abandon;
 
 		['pointerdown', 'touchstart', 'keydown'].forEach(function (type) {
 			track.addEventListener(type, abandon, { passive: true, once: true });

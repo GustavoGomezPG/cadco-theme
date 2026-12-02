@@ -297,6 +297,22 @@ $reveal = $is_preview ? '' : 'data-proto-animate="manual" data-cadco-reveal-grou
                     </article>
                 <?php endforeach; ?>
             </div>
+
+            <?php /* Previous / next. Hidden until view.js wires them up, so a
+                     visitor without JavaScript never sees buttons that do
+                     nothing; the track itself still scrolls without them. */ ?>
+            <?php if (count($products) > 1) : ?>
+                <div class="cadco-featured-products__nav" data-featured-nav <?php echo $is_preview ? '' : 'hidden'; ?>>
+                    <button type="button" class="cadco-featured-products__arrow" data-featured-prev
+                            aria-label="<?php esc_attr_e('Previous product', 'cadco-theme'); ?>">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M15 18l-6-6 6-6"/></svg>
+                    </button>
+                    <button type="button" class="cadco-featured-products__arrow" data-featured-next
+                            aria-label="<?php esc_attr_e('Next product', 'cadco-theme'); ?>">
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M9 18l6-6-6-6"/></svg>
+                    </button>
+                </div>
+            <?php endif; ?>
             </div>
 
             <?php if ($usingFallback && $is_preview) : ?>

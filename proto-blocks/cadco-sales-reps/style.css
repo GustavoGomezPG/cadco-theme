@@ -94,3 +94,28 @@ dialog[data-cadco-rep-modal].is-closing::backdrop { animation: cadco-backdrop-ou
 .cadco-sales-reps [data-cadco-rep][hidden] {
 	display: none;
 }
+
+/* The dialog's logo. view.js gives the image Tailwind size classes, but those
+   only exist in the compiled CSS when a template uses them, and nothing did:
+   the logo came out at its natural size and spilled over the heading. Sized
+   here instead, in a fixed box so every rep's dialog starts at the same height. */
+dialog[data-cadco-rep-modal] [data-rep-modal-logo] {
+    display: flex;
+    align-items: center;
+    height: 76px;
+    min-width: 0;
+}
+
+dialog[data-cadco-rep-modal] [data-rep-modal-logo] img {
+    display: block;
+    width: auto;
+    height: auto;
+    max-width: 180px;
+    max-height: 76px;
+    object-fit: contain;
+}
+
+/* No logo: no empty 76px band above the name. */
+dialog[data-cadco-rep-modal] [data-rep-modal-logo]:empty {
+    height: 44px;
+}
