@@ -134,3 +134,35 @@
     font-size: 17px;
     margin-bottom: 8px;
 }
+
+/*
+ * Single column: long-form documents (the privacy policy). One readable
+ * measure, and section headings stepped down from the 36px column opener so
+ * fourteen numbered sections do not each read as a page title.
+ */
+.cadco-prose-columns.cadco-prose-columns--single .mx-auto {
+    max-width: 860px;
+}
+
+.cadco-prose-columns--single .cadco-prose h2 {
+    font-size: 24px;
+    margin-bottom: 16px;
+}
+
+.cadco-prose-columns--single .cadco-prose h3 {
+    font-size: 18px;
+    margin-bottom: 12px;
+}
+
+.cadco-prose-columns--single .cadco-prose h2:not(:first-child) {
+    margin-top: 48px;
+}
+
+.cadco-prose-columns--single .cadco-prose h3:not(:first-child) {
+    margin-top: 28px;
+}
+
+/* Long URLs (the Google policy link) wrap rather than push the page wide. */
+.cadco-prose-columns--single .cadco-prose a {
+    overflow-wrap: anywhere;
+}

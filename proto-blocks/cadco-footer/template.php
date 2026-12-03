@@ -40,6 +40,12 @@ $ctaUrl    = $cta['url'] ?? '';
 $ctaText   = $cta['text'] ?? '';
 $legalUrl  = $legal['url'] ?? '';
 $legalText = $legal['text'] ?? '';
+
+/* Optional second legal link (Terms of Use), beside the first. */
+$legal2     = $attributes['legal2'] ?? [];
+$legal2Url  = $legal2['url'] ?? '';
+$legal2Text = $legal2['text'] ?? '';
+$footerPreview = ! isset($block) || $block === null;
 ?>
 <footer <?php echo $wrapper; ?>>
     <div class="mx-auto w-full max-w-[1440px] px-6 pt-14 pb-8 lg:px-10 lg:pt-20 lg:pb-16">
@@ -117,6 +123,7 @@ $legalText = $legal['text'] ?? '';
         <?php /* Legal row. */ ?>
         <div class="mt-12 flex flex-col gap-3 border-t border-white/20 pt-6 text-sm text-white/70 sm:flex-row sm:items-center sm:justify-between lg:mt-32 lg:pt-10">
             <span data-proto-field="copyright"><?php echo esc_html($copyright); ?></span>
+            <span class="cadco-footer__legal-links flex flex-wrap items-center gap-y-2">
             <a
                 data-proto-field="legal"
                 href="<?php echo esc_url($legalUrl); ?>"
@@ -124,6 +131,16 @@ $legalText = $legal['text'] ?? '';
                 <?php echo ! empty($legal['target']) ? ' target="' . esc_attr($legal['target']) . '"' : ''; ?>
                 <?php echo ! empty($legal['rel']) ? ' rel="' . esc_attr($legal['rel']) . '"' : ''; ?>
             ><?php echo esc_html($legalText); ?></a>
+            <?php if ($legal2Url !== '' || $legal2Text !== '' || $footerPreview) : ?>
+            <a
+                data-proto-field="legal2"
+                href="<?php echo esc_url($legal2Url); ?>"
+                class="transition-colors hover:text-white"
+                <?php echo ! empty($legal2['target']) ? ' target="' . esc_attr($legal2['target']) . '"' : ''; ?>
+                <?php echo ! empty($legal2['rel']) ? ' rel="' . esc_attr($legal2['rel']) . '"' : ''; ?>
+            ><?php echo esc_html($legal2Text); ?></a>
+            <?php endif; ?>
+            </span>
         </div>
 
     </div>

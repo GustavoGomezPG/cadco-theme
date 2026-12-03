@@ -45,10 +45,17 @@ $leftCol = ($attributes['leftMeasure'] ?? 'wide') === 'narrow' ? 'lg:w-[490px]' 
 $calloutBox = ($attributes['surface'] ?? 'paper') === 'tint' ? 'bg-white' : 'bg-[#eef2f6]';
 $outline = ($attributes['ctaStyle'] ?? 'outline') !== 'solid';
 
+/* Single column: long-form copy (the privacy policy) in one readable measure,
+   with no right column or callout. */
+$single = ($attributes['layout'] ?? 'columns') === 'single';
+if ($single) {
+    $leftCol = 'lg:w-full';
+}
+
 $reveal = $is_preview ? '' : 'data-proto-animate="manual" data-cadco-reveal-group';
 
 $wrapper = get_block_wrapper_attributes([
-    'class' => 'cadco-prose-columns w-full ' . $surface . ' py-[88px] md:pt-[96px] md:pb-[117px]',
+    'class' => 'cadco-prose-columns ' . ($single ? 'cadco-prose-columns--single ' : '') . 'w-full ' . $surface . ' py-[88px] md:pt-[96px] md:pb-[117px]',
 ]);
 ?>
 <section <?php echo $wrapper; ?> <?php echo $reveal; ?>>
@@ -92,6 +99,7 @@ $wrapper = get_block_wrapper_attributes([
                 <?php endif; ?>
             </div>
 
+            <?php if (! $single) : ?>
             <div class="w-full lg:w-[486px] lg:shrink-0">
                 <div data-proto-field="right" class="cadco-prose">
                     <?php echo wp_kses_post($right); ?>
@@ -105,6 +113,7 @@ $wrapper = get_block_wrapper_attributes([
                     </div>
                 <?php endif; ?>
             </div>
+            <?php endif; ?>
         </div>
     </div>
 </section>

@@ -52,6 +52,10 @@
       "legal": {
         "type": "link",
         "label": "Legal link"
+      },
+      "legal2": {
+        "type": "link",
+        "label": "Second legal link"
       }
     }
   }

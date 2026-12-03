@@ -70,3 +70,9 @@
 .cadco-footer {
     box-shadow: 0 -1px 0 0 #000;
 }
+
+/* Space between the legal links (Privacy Policy, Terms of Use). Here rather than
+   a gap-x utility, which the compiled Tailwind build does not contain. */
+.cadco-footer .cadco-footer__legal-links {
+    column-gap: 24px;
+}

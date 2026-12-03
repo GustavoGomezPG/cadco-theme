@@ -92,6 +92,16 @@
           }
         ],
         "help": "How wide the left column runs before its copy wraps. The warranty page uses both: the coverage copy runs wide, the additional information narrow. The wide measure is set to the frame's own line breaks, which sit in a narrow band -- changing it a few pixels moves a word between lines."
+      },
+      "layout": {
+        "type": "select",
+        "label": "Layout",
+        "default": "columns",
+        "options": [
+          { "key": "columns", "label": "Two columns" },
+          { "key": "single", "label": "Single column (long-form text)" }
+        ],
+        "help": "Single column sets the left copy in one readable measure and drops the right column and callout, for long documents such as the privacy policy."
       }
     }
   }
