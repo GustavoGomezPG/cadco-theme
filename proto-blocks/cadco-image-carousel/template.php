@@ -94,8 +94,15 @@ $is_preview = ! isset($block) || $block === null;
 // once enhanced, occupy a slot in the loop.
 $images = [];
 
-foreach ((array) ($attributes['images'] ?? []) as $img) {
+/* Captions pair with images by position in the gallery, so each is attached
+   here, before an empty entry is dropped and the positions shift. */
+$captions = array_values((array) ($attributes['captions'] ?? []));
+
+foreach (array_values((array) ($attributes['images'] ?? [])) as $i => $img) {
     if (is_array($img) && (! empty($img['id']) || ! empty($img['url']))) {
+        $caption = is_array($captions[$i] ?? null) ? $captions[$i] : [];
+        $img['captionTitle']    = trim((string) ($caption['title'] ?? ''));
+        $img['captionSubtitle'] = trim((string) ($caption['subtitle'] ?? ''));
         $images[] = $img;
     }
 }
@@ -224,7 +231,8 @@ $reveal = $is_preview ? '' : 'data-proto-animate="manual" data-cadco-reveal-grou
                     data-index="<?php echo (int) $i; ?>"
                     style="transform:<?php echo esc_attr($frame['transform']); ?>;opacity:<?php echo esc_attr($frame['opacity']); ?>;filter:<?php echo esc_attr($frame['filter']); ?>;visibility:<?php echo esc_attr($frame['visibility']); ?>">
 
-                    <figure class="m-0 h-full w-full">
+                    <?php $hasCaption = $img['captionTitle'] !== '' || $img['captionSubtitle'] !== ''; ?>
+                    <figure class="relative m-0 h-full w-full<?php echo $hasCaption ? ' cadco-image-carousel__figure--captioned' : ''; ?>">
                         <?php
                         $id = (int) ($img['id'] ?? 0);
 
@@ -248,6 +256,17 @@ $reveal = $is_preview ? '' : 'data-proto-animate="manual" data-cadco-reveal-grou
                             <?php
                         }
                         ?>
+                        <?php if ($hasCaption) : ?>
+                            <?php /* Over a fade to black, so white type reads on any photo. */ ?>
+                            <figcaption class="cadco-image-carousel__caption">
+                                <?php if ($img['captionTitle'] !== '') : ?>
+                                    <strong><?php echo esc_html($img['captionTitle']); ?></strong>
+                                <?php endif; ?>
+                                <?php if ($img['captionSubtitle'] !== '') : ?>
+                                    <span><?php echo esc_html($img['captionSubtitle']); ?></span>
+                                <?php endif; ?>
+                            </figcaption>
+                        <?php endif; ?>
                     </figure>
                 </li>
             <?php endforeach; ?>

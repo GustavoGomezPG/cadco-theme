@@ -31,6 +31,18 @@
         "label": "Images",
         "help": "Three or more works best. The band repeats endlessly, so the last image is followed by the first."
       },
+      "captions": {
+        "type": "repeater",
+        "label": "Captions",
+        "itemLabel": "title",
+        "min": 0,
+        "max": 20,
+        "help": "Optional text over the bottom of each image, in order: the first row captions the first image, the second row the second, and so on. Leave a row empty for an image without one. A captioned image gets a dark fade behind its text.",
+        "fields": {
+          "title": { "type": "text", "label": "Bold line" },
+          "subtitle": { "type": "text", "label": "Regular line" }
+        }
+      },
       "travel": {
         "type": "range",
         "label": "Images advanced per screen",

@@ -182,3 +182,45 @@
 .cadco-image-carousel.is-live {
 	pointer-events: none;
 }
+
+/* ---------------------------------------------------------------------------
+   Captions: a fade to black from a quarter of the way down, white type on it
+   (the design's tiles). Sized from the tile's own width, so the text keeps its
+   place on a phone, where the tile shrinks to 78vw. The item is scaled as a
+   whole by view.js, so the caption recedes with its photo.
+   --------------------------------------------------------------------------- */
+.cadco-image-carousel__figure--captioned::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 15px;
+	background: linear-gradient(180deg, rgba(0, 0, 0, 0) 24%, #000 100%);
+	pointer-events: none;
+}
+
+.cadco-image-carousel__caption {
+	--cap-unit: calc(min(var(--card-w), 78vw) / 443);
+	position: absolute;
+	z-index: 1;
+	left: calc(39 * var(--cap-unit));
+	right: calc(39 * var(--cap-unit));
+	bottom: calc(30 * var(--cap-unit));
+	color: #fff;
+	font-family: var(--font-display, Barlow, sans-serif);
+	font-size: calc(32 * var(--cap-unit));
+	line-height: 1.2;
+	text-wrap: balance;
+}
+
+.cadco-image-carousel__caption strong,
+.cadco-image-carousel__caption span {
+	display: block;
+}
+
+.cadco-image-carousel__caption strong {
+	font-weight: 800;
+}
+
+.cadco-image-carousel__caption span {
+	font-weight: 400;
+}
