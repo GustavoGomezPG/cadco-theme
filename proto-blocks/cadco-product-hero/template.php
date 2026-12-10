@@ -234,6 +234,15 @@ $wrapper = get_block_wrapper_attributes([
 
             <?php // ---------- Name, introduction, claims, price ---------- ?>
             <div class="flex flex-col lg:pt-[17px]">
+                <?php
+                $heroProduct = function_exists('wc_get_product') ? wc_get_product($productId) : null;
+                $heroModel   = $heroProduct ? trim((string) $heroProduct->get_sku()) : '';
+                ?>
+                <?php if ('' !== $heroModel) : ?>
+                    <p data-cadco-reveal="rise" class="cadco-product-hero__model">
+                        <?php echo esc_html($heroModel); ?>
+                    </p>
+                <?php endif; ?>
                 <h1 data-cadco-reveal="lines"
                     class="m-0 font-display text-[34px] font-bold text-true-black md:text-[48px] lg:text-[64px]">
                     <?php echo esc_html(get_the_title($productId)); ?>

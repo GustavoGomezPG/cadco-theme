@@ -83,6 +83,22 @@
 	transform: none;
 }
 
+/* Model number, above the name: how Cadco's customers look equipment up. */
+.cadco-card__model {
+	display: block;
+	margin: 24px 0 0;
+	font-family: var(--wp--preset--font-family--display, "Barlow", sans-serif);
+	font-size: 14px;
+	font-weight: 700;
+	line-height: 18px;
+	letter-spacing: 0.02em;
+	color: #00476e;
+}
+
+.cadco-card__model + .cadco-card__title {
+	margin-top: 6px;
+}
+
 .cadco-card__title {
 	margin: 24px 0 0;
 	font-family: var(--wp--preset--font-family--display, "Barlow", sans-serif);

@@ -416,6 +416,7 @@ function cadco_product_card_html(int $product_id, array $opts = []): string
 
     $tag   = in_array($opts['headingLevel'], ['h2', 'h3', 'h4'], true) ? $opts['headingLevel'] : 'h3';
     $price = (string) $product->get_price_html();
+    $model = trim((string) $product->get_sku()); // The SKU is Cadco's model number.
 
     /* Budgets, so every card in a row ends up the same height whatever the
        workbook says: a name runs to three lines at most, the description to
@@ -448,6 +449,10 @@ function cadco_product_card_html(int $product_id, array $opts = []): string
                      alt="" aria-hidden="true" loading="lazy" decoding="async" />
             <?php endif; ?>
         </span>
+
+        <?php if ($model !== '') : ?>
+            <span class="cadco-card__model"><?php echo esc_html($model); ?></span>
+        <?php endif; ?>
 
         <<?php echo $tag; ?> class="cadco-card__title">
             <?php echo esc_html($name); ?>

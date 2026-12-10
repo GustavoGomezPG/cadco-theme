@@ -43,3 +43,21 @@
 		top: calc(var(--wp-admin--admin-bar--height, 0px) + 74px + 40px);
 	}
 }
+
+/* Model number above the product name (the SKU is Cadco's model number). */
+.cadco-product-hero .cadco-product-hero__model {
+    margin: 0 0 12px;
+    font-family: var(--wp--preset--font-family--display, "Barlow", sans-serif);
+    font-size: 18px;
+    font-weight: 700;
+    line-height: 1.2;
+    letter-spacing: 0.02em;
+    color: #00476e;
+}
+
+@media (min-width: 1024px) {
+    .cadco-product-hero .cadco-product-hero__model {
+        font-size: 20px;
+        margin-bottom: 16px;
+    }
+}
