@@ -20,7 +20,7 @@ $footnote     = (string) ($attributes['footnote'] ?? '');
 $perPage      = max(1, (int) ($attributes['perPage'] ?? 12));
 $showFilters  = (bool) ($attributes['showFilters'] ?? true);
 $mediaLabel   = (string) ($attributes['mediaLabel'] ?? 'Show All Media');
-$productLabel = (string) ($attributes['productLabel'] ?? 'Show All Products');
+$productLabel = (string) ($attributes['productLabel'] ?? 'Show All Models');
 
 // $block is null in the editor preview.
 $is_preview = ! isset($block) || $block === null;
@@ -39,15 +39,42 @@ $gridCols = '2' === $cols ? 'sm:grid-cols-2'
    resolves ?product= against WooCommerce's product post type, so that URL stops
    being this page at all and the block never renders; ?s= is core search, which
    would search the whole site rather than this library. */
-$selMedia   = $is_preview ? '' : sanitize_title((string) ($_GET['rmedia'] ?? ''));
+/* The media filter takes several types at once (Brochure and Catalog, say).
+   The form submits ticked boxes as rmedia[]=a&rmedia[]=b; links this block
+   writes itself use one comma list, rmedia=a,b, which reads better when shared.
+   Both are accepted. */
+$mediaList = static function ($value): array {
+    $parts = is_array($value) ? $value : explode(',', (string) $value);
+    $parts = array_map(static fn ($v): string => sanitize_title((string) $v), $parts);
+
+    return array_values(array_unique(array_filter($parts, static fn (string $v): bool => '' !== $v)));
+};
+
+/* The library opens on a chosen set of media types (Brochure and Catalog on the
+   Resource Center) rather than everything. That applies only to a bare visit:
+   once the reader has filtered, searched or paged, the URL carries their
+   choice, and "all" is a real value so an emptied filter survives paging. */
+$defaultMedia = $mediaList($attributes['defaultMedia'] ?? '');
+$bareVisit    = ! isset($_GET['rmedia']) && ! isset($_GET['rproduct']) && ! isset($_GET['rs']) && ! isset($_GET['rpage']);
+$rawMedia     = $is_preview ? [] : $mediaList(wp_unslash($_GET['rmedia'] ?? ''));
+$selMedia     = ($is_preview || ! $bareVisit) ? $rawMedia : $defaultMedia;
+
+if (in_array('all', $selMedia, true)) {
+    $selMedia = [];
+}
+
+/* What an empty filter is written as in a link: "all" only when there is a
+   default to override, so a library without one keeps its plain URLs. */
+$allValue = $defaultMedia ? 'all' : '';
 $selProduct = $is_preview ? '' : sanitize_title((string) ($_GET['rproduct'] ?? ''));
 $search     = $is_preview ? '' : sanitize_text_field((string) ($_GET['rs'] ?? ''));
 $paged      = $is_preview ? 1 : max(1, (int) ($_GET['rpage'] ?? 1));
 
 $taxQuery = [];
 
-if ('' !== $selMedia) {
-    $taxQuery[] = ['taxonomy' => 'resource_media', 'field' => 'slug', 'terms' => $selMedia];
+if ($selMedia) {
+    // Any of the ticked types (IN), not all of them.
+    $taxQuery[] = ['taxonomy' => 'resource_media', 'field' => 'slug', 'terms' => $selMedia, 'operator' => 'IN'];
 }
 
 if ('' !== $selProduct) {
@@ -63,8 +90,8 @@ $query = new WP_Query([
     'post_status'    => 'publish',
     'posts_per_page' => $perPage,
     'paged'          => $paged,
-    'orderby'        => 'date',
-    'order'          => 'DESC',
+    // A to Z by title, so a reader scanning for a name finds it where expected.
+    'orderby'        => ['title' => 'ASC', 'ID' => 'ASC'],
     's'              => $search !== '' ? $search : null,
     'tax_query'      => $taxQuery ?: null,
 ]);
@@ -86,11 +113,37 @@ $productTerms = get_terms(['taxonomy' => 'resource_product', 'hide_empty' => tru
 $mediaTerms   = is_wp_error($mediaTerms) ? [] : $mediaTerms;
 $productTerms = is_wp_error($productTerms) ? [] : $productTerms;
 
+/* The product filter lists model numbers, which is how Cadco's customers look
+   equipment up, rather than the long product names. Each resource_product term
+   is linked to its product (_cadco_product_id) and the product's SKU is the
+   model number; a term without one keeps its name. Sorted naturally so CPG-10C
+   sits before CPG-20. */
+$productOptions = [];
+$familyOptions  = [];
+foreach ($productTerms as $productTerm) {
+    $label     = '';
+    $productId = (int) get_term_meta($productTerm->term_id, '_cadco_product_id', true);
+
+    if ($productId && function_exists('wc_get_product')) {
+        $product = wc_get_product($productId);
+        $label   = $product ? trim((string) $product->get_sku()) : '';
+    }
+
+    if ('' !== $label) {
+        $productOptions[$productTerm->slug] = $label;
+    } else {
+        // Old-site tags for a whole product line (brochures, videos): no model.
+        $familyOptions[$productTerm->slug] = html_entity_decode($productTerm->name);
+    }
+}
+uasort($productOptions, 'strnatcasecmp');
+uasort($familyOptions, 'strnatcasecmp');
+
 /* Page links keep whatever the reader already chose, so paging does not quietly
    drop their filters. */
-$pageUrl = static function (int $n) use ($selMedia, $selProduct, $search, &$selfUrl): string {
+$pageUrl = static function (int $n) use ($selMedia, $allValue, $selProduct, $search, &$selfUrl): string {
     $args = array_filter([
-        'rmedia'   => $selMedia,
+        'rmedia'   => $selMedia ? implode(',', $selMedia) : $allValue,
         'rproduct' => $selProduct,
         'rs'      => $search,
         'rpage'   => $n > 1 ? $n : '',
@@ -140,34 +193,80 @@ $wrapper = get_block_wrapper_attributes([
 
         <?php if ($showFilters) : ?>
             <?php /* A GET form: the filtered view is a URL, so it can be linked and
-                     shared, and it still works with the script switched off. */ ?>
+                     shared, and it still works with the script switched off.
+                     Raised above the grid: the cards' reveal gives them their own
+                     layer, which would otherwise paint over the open media list. */ ?>
             <form method="get" action="<?php echo esc_url($selfUrl); ?>"
                   data-cadco-resource-filters
-                  class="mb-[78px] flex flex-col gap-6 md:flex-row md:items-end md:gap-[54px]">
+                  class="relative z-30 mb-[78px] flex flex-col gap-6 md:flex-row md:items-end md:gap-[54px]">
 
-                <label class="flex w-full flex-col gap-1 md:w-[214px]">
-                    <span class="sr-only"><?php echo esc_html($mediaLabel); ?></span>
-                    <select name="rmedia"
-                            class="min-h-[44px] w-full cursor-pointer appearance-none border-0 border-b border-cadco-blue bg-transparent pb-3 pr-6 font-display text-[20px] font-medium text-cadco-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-cadco-blue md:min-h-0">
-                        <option value=""><?php echo esc_html($mediaLabel); ?></option>
+                <?php
+                /* Several media types at once, so a list of checkboxes rather than
+                   a select. A <details> opens and closes it with no script and
+                   keeps the select's look (underlined, blue, chevron). The
+                   summary says what is ticked, or the "all" label when nothing is. */
+                $mediaNames = [];
+                foreach ($mediaTerms as $term) {
+                    if (in_array($term->slug, $selMedia, true)) {
+                        $mediaNames[] = html_entity_decode($term->name);
+                    }
+                }
+                $mediaSummary = $mediaNames ? implode(', ', $mediaNames) : $mediaLabel;
+                ?>
+                <details class="cadco-resource-multi relative w-full md:w-[214px]" data-cadco-resource-multi>
+                    <summary class="flex min-h-[44px] w-full cursor-pointer list-none items-center border-b border-cadco-blue pb-3 pr-6 font-display text-[20px] font-medium text-cadco-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-cadco-blue md:min-h-0">
+                        <span class="sr-only"><?php echo esc_html__('Media types:', 'cadco-theme') . ' '; ?></span>
+                        <span class="truncate"><?php echo esc_html($mediaSummary); ?></span>
+                    </summary>
+                    <fieldset class="absolute left-0 top-full z-20 m-0 mt-2 w-full min-w-[240px] rounded-[10px] border border-[#cfdeeb] bg-white p-3 shadow-[0_10px_30px_rgba(0,0,0,0.12)]">
+                        <legend class="sr-only"><?php echo esc_html($mediaLabel); ?></legend>
                         <?php foreach ($mediaTerms as $term) : ?>
-                            <option value="<?php echo esc_attr($term->slug); ?>" <?php selected($selMedia, $term->slug); ?>>
-                                <?php echo esc_html($term->name); ?>
-                            </option>
+                            <label class="flex min-h-[40px] cursor-pointer items-center gap-3 rounded-[6px] px-2 font-display text-[17px] text-true-black hover:bg-[#eef2f6]">
+                                <input type="checkbox" name="rmedia[]"
+                                       value="<?php echo esc_attr($term->slug); ?>"
+                                       class="m-0 h-[18px] w-[18px] shrink-0 accent-cadco-blue focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cadco-blue"
+                                       <?php checked(in_array($term->slug, $selMedia, true)); ?> />
+                                <?php echo esc_html(html_entity_decode($term->name)); ?>
+                            </label>
                         <?php endforeach; ?>
-                    </select>
-                </label>
+                        <?php /* Leaving every box empty means all media. Without a
+                                 default the empty form is simply all; with one it
+                                 must say "all", or the default would come back. */ ?>
+                        <?php if ('' !== $allValue) : ?>
+                            <input type="hidden" name="rmedia[]" value="" data-cadco-media-all />
+                        <?php endif; ?>
+                        <div class="mt-2 flex items-center justify-between gap-3 border-t border-[#e3ebf2] px-2 pt-3">
+                            <button type="button" data-cadco-media-clear
+                                    class="cursor-pointer border-0 bg-transparent p-0 font-display text-[15px] font-medium text-cadco-blue underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cadco-blue">
+                                <?php echo esc_html($mediaLabel); ?>
+                            </button>
+                            <button type="submit"
+                                    class="cursor-pointer rounded-[8px] border-0 bg-cadco-blue px-4 py-2 font-display text-[15px] font-bold text-white hover:bg-[#00395a] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cadco-blue">
+                                <?php esc_html_e('Apply', 'cadco-theme'); ?>
+                            </button>
+                        </div>
+                    </fieldset>
+                </details>
 
                 <label class="flex w-full flex-col gap-1 md:w-[214px]">
                     <span class="sr-only"><?php echo esc_html($productLabel); ?></span>
                     <select name="rproduct"
                             class="min-h-[44px] w-full cursor-pointer appearance-none border-0 border-b border-cadco-blue bg-transparent pb-3 pr-6 font-display text-[20px] font-medium text-cadco-blue focus:outline-none focus-visible:ring-2 focus-visible:ring-cadco-blue md:min-h-0">
                         <option value=""><?php echo esc_html($productLabel); ?></option>
-                        <?php foreach ($productTerms as $term) : ?>
-                            <option value="<?php echo esc_attr($term->slug); ?>" <?php selected($selProduct, $term->slug); ?>>
-                                <?php echo esc_html($term->name); ?>
+                        <?php foreach ($productOptions as $slug => $label) : ?>
+                            <option value="<?php echo esc_attr($slug); ?>" <?php selected($selProduct, $slug); ?>>
+                                <?php echo esc_html($label); ?>
                             </option>
                         <?php endforeach; ?>
+                        <?php if ($familyOptions) : ?>
+                            <optgroup label="<?php esc_attr_e('Product families', 'cadco-theme'); ?>">
+                                <?php foreach ($familyOptions as $slug => $label) : ?>
+                                    <option value="<?php echo esc_attr($slug); ?>" <?php selected($selProduct, $slug); ?>>
+                                        <?php echo esc_html($label); ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </optgroup>
+                        <?php endif; ?>
                     </select>
                 </label>
 
@@ -337,6 +436,20 @@ $wrapper = get_block_wrapper_attributes([
         <?php else : ?>
             <p class="py-16 text-center font-display text-[19px] text-[#4a5a63]">
                 <?php esc_html_e('No resources match those filters yet.', 'cadco-theme'); ?>
+                <?php /* The library opens on a few media types, so a search typed
+                         straight in looks only there. When that finds nothing,
+                         offer the same search across every type. */ ?>
+                <?php if ($selMedia) : ?>
+                    <br />
+                    <a class="font-bold text-cadco-blue underline underline-offset-4"
+                       href="<?php echo esc_url(add_query_arg(array_filter([
+                           'rmedia'   => 'all',
+                           'rproduct' => $selProduct,
+                           'rs'       => $search,
+                       ], static fn ($v): bool => '' !== $v), $selfUrl)); ?>">
+                        <?php esc_html_e('Search all media instead', 'cadco-theme'); ?>
+                    </a>
+                <?php endif; ?>
             </p>
         <?php endif; ?>
 

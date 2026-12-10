@@ -54,10 +54,16 @@
         "label": "Media filter label",
         "default": "Show All Media"
       },
+      "defaultMedia": {
+        "type": "text",
+        "label": "Open on media types",
+        "default": "",
+        "help": "Slugs of the media types the library shows on a plain visit, separated by commas (e.g. brochure,catalog). Empty shows all media. Visitors can tick other types or clear them all."
+      },
       "productLabel": {
         "type": "text",
         "label": "Product filter label",
-        "default": "Show All Products"
+        "default": "Show All Models"
       },
       "surface": {
         "type": "select",

@@ -38,10 +38,27 @@
 /* The selects carry their own chevron: appearance:none removes the platform's,
    and drawing it here keeps it on the right of the control at every width
    without a wrapper element around each one. */
-.cadco-resource-library select {
+.cadco-resource-library select,
+.cadco-resource-multi > summary {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='8' fill='none'%3E%3Cpath d='M1 1l5.5 5.5L12 1' stroke='%2300476e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0 center;
+}
+
+/* The media list is a <details>: hide the browser's own disclosure marker and
+   turn the chevron when it is open. The chevron sits on the same line as the
+   text, so it is placed against the summary's top half rather than its middle,
+   which includes the underline's padding. */
+.cadco-resource-multi > summary::-webkit-details-marker {
+    display: none;
+}
+
+.cadco-resource-multi > summary {
+    background-position: right 0 top 11px;
+}
+
+.cadco-resource-multi[open] > summary {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='8' fill='none'%3E%3Cpath d='M1 7l5.5-5.5L12 7' stroke='%2300476e' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
 }
 
 /* Safari shows a clear button and an inner cancel on a search input, neither of
@@ -53,3 +70,4 @@
 
 /* The dialog these cards open is styled in assets/css/cadco-video-modal.css:
    the single product page opens the same dialog, so it is shared. */
+
