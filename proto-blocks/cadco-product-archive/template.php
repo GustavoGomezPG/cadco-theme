@@ -248,8 +248,66 @@ switch ($orderBy) {
         $args['order']   = 'DESC';
         break;
     default:
-        $args['orderby'] = 'menu_order title';
-        $args['order']   = 'ASC';
+        /* Catalogue order groups the products by type: each product sits with
+           the sub-category it belongs to, and the groups follow the category
+           tree in its own order (Products > Categories, drag to reorder), the
+           order the rail draws. Inside a group, menu order then name.
+
+           WP_Query cannot sort by a term, so the whole matching set is ranked
+           here and paged with post__in. The catalogue is a few hundred
+           products, so the id-only query is cheap. */
+        $rank = [];
+        $walk = static function (int $parent) use (&$walk, &$rank): void {
+            $children = get_terms([
+                'taxonomy'   => 'product_cat',
+                'parent'     => $parent,
+                'hide_empty' => false,
+                'orderby'    => 'menu_order',
+                'order'      => 'ASC',
+            ]);
+
+            if (is_wp_error($children)) {
+                return;
+            }
+
+            foreach ($children as $child) {
+                $rank[(int) $child->term_id] = count($rank);
+                $walk((int) $child->term_id);
+            }
+        };
+        $walk($term ? (int) $term->term_id : 0);
+
+        $ids = get_posts(array_merge($args, [
+            'posts_per_page'         => -1,
+            'paged'                  => 1,
+            'fields'                 => 'ids',
+            'orderby'                => 'menu_order title',
+            'order'                  => 'ASC',
+            'no_found_rows'          => true,
+            'update_post_meta_cache' => false,
+        ]));
+
+        $groupOf = [];
+        foreach ($ids as $i => $id) {
+            $best  = -1;
+            $terms = get_the_terms($id, 'product_cat');
+
+            foreach (is_array($terms) ? $terms : [] as $t) {
+                $r = $rank[(int) $t->term_id] ?? null;
+
+                if (null !== $r && ($best < 0 || $r < $best)) {
+                    $best = $r;
+                }
+            }
+
+            // Products filed only on the category itself lead the list.
+            $groupOf[$id] = [$best, $i];
+        }
+
+        uasort($groupOf, static fn ($a, $b) => $a <=> $b);
+
+        $args['post__in'] = $groupOf ? array_keys($groupOf) : [0];
+        $args['orderby']  = 'post__in';
 }
 
 $query = new WP_Query($args);
