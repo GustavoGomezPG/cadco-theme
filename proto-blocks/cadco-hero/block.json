@@ -115,6 +115,18 @@
         "label": "Background image",
         "help": "Sits behind the scrim. Landscape photography works best — the right half stays legible while the left is darkened for the text."
       },
+      "backgroundPosition": {
+        "type": "select",
+        "label": "Background focal point",
+        "help": "The part of the photo kept when the hero crops it. Top keeps the top edge in view, as a photo framed from the top in the design needs.",
+        "default": "center",
+        "options": [
+          { "key": "top", "label": "Top" },
+          { "key": "center", "label": "Centre" },
+          { "key": "bottom", "label": "Bottom" }
+        ],
+        "conditions": { "visible": { "background": "photo" } }
+      },
       "scrimOpacity": {
         "type": "range",
         "label": "Scrim strength",

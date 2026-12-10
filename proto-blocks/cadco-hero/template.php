@@ -34,6 +34,11 @@ $is_preview = ! isset($block) || $block === null;
 
 $bgUrl = $bg['url'] ?? '';
 
+/* Which edge of the photo survives the crop. Literal classes so Tailwind's
+   scanner sees them; centre is the default every existing hero renders. */
+$bgPos      = (string) ($attributes['backgroundPosition'] ?? 'center');
+$bgPosClass = $bgPos === 'top' ? 'object-top' : ($bgPos === 'bottom' ? 'object-bottom' : 'object-center');
+
 $body       = (string) ($attributes['body'] ?? '');
 $background = ($attributes['background'] ?? 'photo') === 'gradient' ? 'gradient' : 'photo';
 
@@ -121,7 +126,7 @@ $wrapper = get_block_wrapper_attributes([
     <?php elseif ($bgUrl !== '') : ?>
         <img
             data-hero-image
-            class="absolute inset-0 h-full w-full object-cover will-change-transform"
+            class="absolute inset-0 h-full w-full object-cover will-change-transform <?php echo esc_attr($bgPosClass); ?>"
             src="<?php echo esc_url($bgUrl); ?>"
             alt="<?php echo esc_attr($bg['alt'] ?? ''); ?>"
             loading="eager"
