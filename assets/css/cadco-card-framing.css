@@ -1,0 +1,81 @@
+/* Product screen: "Card image" box and the card framing dialog.
+   Sized for a 1280 x 720 laptop; WordPress admin colours. */
+
+/* ---------- Side box ---------- */
+.cadco-cf-box__empty { margin: 0; color: #646970; }
+.cadco-cf-box__ready { display: grid; gap: 10px; }
+.cadco-cf-box__thumb { display: block; width: 100%; padding: 0; border: 1px solid #dcdcde; border-radius: 6px; background: #fff; overflow: hidden; cursor: pointer; }
+.cadco-cf-box__thumb:hover { border-color: #2271b1; }
+.cadco-cf-box__thumb img { display: block; width: 100%; aspect-ratio: 186 / 116; object-fit: contain; }
+.cadco-cf-box__status { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: #50575e; }
+.cadco-cf-box__status > span { display: inline-flex; align-items: center; gap: 6px; }
+.cadco-cf-box .button { justify-self: stretch; text-align: center; }
+.cadco-cf-dot { width: 8px; height: 8px; border-radius: 50%; background: #00a32a; flex: none; }
+.cadco-cf-dot.is-custom { background: #2271b1; }
+
+/* ---------- Dialog ---------- */
+.cadco-cf { position: fixed; inset: 0; z-index: 160000; background: rgba(0, 0, 0, .6); display: grid; place-items: center; padding: 24px; }
+.cadco-cf[hidden] { display: none; }
+.cadco-cf *, .cadco-cf *::before, .cadco-cf *::after { box-sizing: border-box; }
+.cadco-cf__modal { width: min(820px, 100%); max-height: 100%; background: #fff; border-radius: 6px; box-shadow: 0 10px 40px rgba(0, 0, 0, .35);
+	display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; overflow: hidden; }
+.cadco-cf__modal:focus { outline: none; }
+.cadco-cf__head { display: flex; align-items: center; gap: 12px; padding: 12px 12px 12px 18px; border-bottom: 1px solid #dcdcde; }
+.cadco-cf__head h2 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.cadco-cf__sku { color: #00476e; font-weight: 600; }
+.cadco-cf__name { color: #787c82; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1; }
+.cadco-cf__x { width: 32px; height: 32px; border: 0; background: none; border-radius: 4px; cursor: pointer; color: #50575e; display: grid; place-items: center; flex: none; padding: 0; }
+.cadco-cf__x:hover { background: #f0f0f1; }
+
+.cadco-cf__body { display: grid; grid-template-columns: minmax(0, 1fr) 232px; min-height: 0; overflow: auto; }
+.cadco-cf__work { padding: 16px 18px; display: grid; gap: 10px; align-content: start; min-width: 0; }
+.cadco-cf__stage { position: relative; width: 100%; aspect-ratio: 16 / 10; background: #e8ebef; border-radius: 6px; overflow: hidden; touch-action: none; user-select: none; cursor: grab; }
+.cadco-cf__stage.is-dragging { cursor: grabbing; }
+.cadco-cf__stage:focus { outline: none; }
+.cadco-cf__stage:focus-visible { box-shadow: 0 0 0 2px #2271b1; }
+.cadco-cf__stage.is-loading { cursor: progress; }
+.cadco-cf__stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; pointer-events: none; }
+.cadco-cf__cardbg { position: absolute; border-radius: 8px; background: #fff; }
+.cadco-cf__frame { position: absolute; border-radius: 8px; pointer-events: none; box-shadow: 0 0 0 9999px rgba(232, 235, 239, .88), 0 0 0 1px #a7aaad; }
+.cadco-cf__guide { position: absolute; border: 1px dashed rgba(34, 113, 177, .55); border-radius: 3px; pointer-events: none; transition: opacity .2s; }
+.cadco-cf__thirds { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.cadco-cf__stage.is-dragging .cadco-cf__thirds { opacity: 1; }
+.cadco-cf__thirds i { position: absolute; background: rgba(34, 113, 177, .25); }
+.cadco-cf__msg { position: absolute; inset: 0; display: grid; place-items: center; color: #50575e; padding: 20px; text-align: center; }
+
+.cadco-cf__zoom { display: flex; align-items: center; gap: 8px; }
+.cadco-cf__ib { width: 30px; height: 30px; border-radius: 3px; border: 1px solid #c3c4c7; background: #fff; display: grid; place-items: center; cursor: pointer; flex: none; color: #50575e; padding: 0; }
+.cadco-cf__ib:hover { border-color: #2271b1; color: #2271b1; }
+.cadco-cf__ib:disabled { opacity: .4; cursor: default; border-color: #c3c4c7; color: #50575e; }
+.cadco-cf__zoom input[type="range"] { flex: 1 1 0; width: 0; min-width: 0; accent-color: #2271b1; margin: 0; }
+.cadco-cf__zoom output { width: 40px; text-align: right; font-variant-numeric: tabular-nums; color: #50575e; }
+.cadco-cf__hint { margin: 0; color: #787c82; font-size: 12px; }
+
+.cadco-cf__side { border-left: 1px solid #dcdcde; background: #f6f7f7; padding: 16px; display: grid; gap: 18px; align-content: start; min-width: 0; }
+.cadco-cf__grp { display: grid; gap: 8px; }
+.cadco-cf__grp h3 { margin: 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #787c82; }
+.cadco-cf__seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid #c3c4c7; border-radius: 4px; background: #fff; padding: 2px; gap: 2px; }
+.cadco-cf__seg button { border: 0; background: none; border-radius: 3px; padding: 6px 4px; cursor: pointer; color: #50575e; font-size: 13px; }
+.cadco-cf__seg button[aria-pressed="true"] { background: #2271b1; color: #fff; }
+.cadco-cf__explain { margin: 0; color: #50575e; font-size: 12px; }
+.cadco-cf__radios { display: grid; gap: 6px; }
+.cadco-cf__radio { display: flex; align-items: center; gap: 8px; border: 1px solid #c3c4c7; background: #fff; border-radius: 4px; padding: 7px 9px; cursor: pointer; text-align: left; font-size: 13px; color: #1d2327; }
+.cadco-cf__radio svg { width: 30px; height: 20px; flex: none; }
+.cadco-cf__radio[aria-checked="true"] { border-color: #2271b1; box-shadow: 0 0 0 1px #2271b1 inset; background: #f0f6fc; }
+.cadco-cf__radio small { margin-left: auto; color: #787c82; font-size: 11px; }
+.cadco-cf__strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.cadco-cf__strip figure { margin: 0; background: #fff; border: 1px solid #dcdcde; border-radius: 4px; padding: 4px; min-width: 0; }
+.cadco-cf__strip figure.is-this { border-color: #2271b1; box-shadow: 0 0 0 1px #2271b1; }
+.cadco-cf__strip canvas { display: block; width: 100%; max-width: none; height: auto; aspect-ratio: 186 / 116; }
+.cadco-cf__note { margin: 0; color: #787c82; font-size: 11px; }
+
+.cadco-cf__foot { display: flex; align-items: center; gap: 10px; padding: 10px 18px; border-top: 1px solid #dcdcde; }
+.cadco-cf__foot .cadco-cf__spacer { flex: 1; }
+.cadco-cf__error { color: #d63638; font-size: 12px; }
+
+@media (max-width: 900px) {
+	.cadco-cf { padding: 10px; align-items: start; }
+	.cadco-cf__body { grid-template-columns: minmax(0, 1fr); }
+	.cadco-cf__side { border-left: 0; border-top: 1px solid #dcdcde; }
+}
+@media (prefers-reduced-motion: reduce) { .cadco-cf * { transition: none !important; } }

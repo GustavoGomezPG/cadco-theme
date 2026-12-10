@@ -434,7 +434,17 @@ function cadco_product_card_html(int $product_id, array $opts = []): string
     <a href="<?php echo esc_url((string) get_permalink($product_id)); ?>" class="cadco-card"<?php echo $name !== $title ? ' title="' . esc_attr($title) . '"' : ''; ?>>
 
         <span class="cadco-card__media<?php echo has_post_thumbnail($product_id) ? '' : ' cadco-card__media--empty'; ?>">
-            <?php if (has_post_thumbnail($product_id)) : ?>
+            <?php if (has_post_thumbnail($product_id) && function_exists('cadco_card_image_exists') && cadco_card_image_exists((int) get_post_thumbnail_id($product_id))) : ?>
+                <?php /* The photo re-framed for this slot (inc/cadco-card-image.php):
+                         already the slot's shape, so it fills it exactly. One
+                         file, 744px, sharp at every card width -- no srcset,
+                         so no `sizes` either. */ ?>
+                <?php echo wp_get_attachment_image(get_post_thumbnail_id($product_id), 'cadco-card', false, [
+                    'alt'      => the_title_attribute(['echo' => false, 'post' => $product_id]),
+                    'loading'  => 'lazy',
+                    'decoding' => 'async',
+                ]); ?>
+            <?php elseif (has_post_thumbnail($product_id)) : ?>
                 <?php echo wp_get_attachment_image(get_post_thumbnail_id($product_id), 'medium_large', false, [
                     'alt'      => the_title_attribute(['echo' => false, 'post' => $product_id]),
                     'loading'  => 'lazy',
