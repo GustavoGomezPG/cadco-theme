@@ -1,0 +1,7 @@
+// BugHerd feedback sidebar: the client sends review feedback through it.
+// Remove (or set "enabled": false) before launch.
+{
+  "title": "BugHerd",
+  "enabled": true,
+  "head": { "file": "head.html" }
+}
