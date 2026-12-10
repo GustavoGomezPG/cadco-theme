@@ -362,7 +362,7 @@ final class CADCO_Import_Media_Applier
      * Best effort: without Imagick, or on any error, the file is left as it
      * was, which is no worse than not trying.
      */
-    private static function to_srgb(string $path): void
+    public static function to_srgb(string $path): void
     {
         if (!class_exists('Imagick')) {
             return;
@@ -377,9 +377,23 @@ final class CADCO_Import_Media_Applier
                 return;
             }
 
-            $image->transformImageColorspace(\Imagick::COLORSPACE_SRGB);
-            // The embedded CMYK profile no longer describes the pixels.
-            $image->profileImage('icc', null);
+            /* Convert through the file's own ICC profile (CADCO's are U.S.
+               Web Coated SWOP v2) into sRGB. transformImageColorspace() on
+               its own is a plain formula that ignores the profile, and it
+               left every stainless-steel photo with a green cast (BugHerd
+               #6). Only a CMYK file with no profile falls back to it. */
+            $srgb     = get_theme_file_path('assets/icc/sRGB2014.icc');
+            $profiles = $image->getImageProfiles('icc', true);
+
+            if (!empty($profiles['icc']) && is_readable($srgb)) {
+                $image->profileImage('icc', (string) file_get_contents($srgb));
+                $image->transformImageColorspace(\Imagick::COLORSPACE_SRGB);
+            } else {
+                $image->transformImageColorspace(\Imagick::COLORSPACE_SRGB);
+                // The embedded CMYK profile no longer describes the pixels.
+                $image->profileImage('icc', null);
+            }
+
             $image->setImageCompressionQuality(90);
             $image->writeImage($path);
             $image->clear();
