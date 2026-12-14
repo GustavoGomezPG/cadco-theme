@@ -85,15 +85,55 @@ if (count($taxQuery) > 1) {
     $taxQuery['relation'] = 'AND';
 }
 
+/* Order: CADCO's featured list first, in their order (the MEDIA RESOURCES
+   tab of the product workbook, stored by the importer as
+   _cadco_resource_featured), then everything else A to Z by title, so a reader
+   scanning for a name finds it where expected.
+
+   WP_Query cannot put one meta-ordered group before a title-ordered rest, so
+   the matching ids are fetched once (ids only; the library is a few hundred
+   resources) and ordered and paged here. A filter or a search keeps the same
+   rule within its results. */
+$matching = get_posts([
+    'post_type'        => 'resource',
+    'post_status'      => 'publish',
+    'posts_per_page'   => -1,
+    'fields'           => 'ids',
+    'orderby'          => ['title' => 'ASC', 'ID' => 'ASC'],
+    's'                => $search !== '' ? $search : null,
+    'tax_query'        => $taxQuery ?: null,
+    'no_found_rows'    => true,
+    'suppress_filters' => false,
+]);
+
+$featured = [];
+$rest     = [];
+
+foreach ($matching as $index => $resourceId) {
+    $position = (int) get_post_meta((int) $resourceId, '_cadco_resource_featured', true);
+
+    if ($position > 0) {
+        $featured[] = [$position, $index, (int) $resourceId];
+    } else {
+        $rest[] = (int) $resourceId;
+    }
+}
+
+// By position; two at the same position keep their A-Z order.
+usort($featured, static fn (array $a, array $b): int => [$a[0], $a[1]] <=> [$b[0], $b[1]]);
+
+$ordered  = array_merge(array_column($featured, 2), $rest);
+$maxPages = (int) max(1, ceil(count($ordered) / $perPage));
+$pageIds  = array_slice($ordered, ($paged - 1) * $perPage, $perPage);
+
 $query = new WP_Query([
     'post_type'      => 'resource',
     'post_status'    => 'publish',
-    'posts_per_page' => $perPage,
-    'paged'          => $paged,
-    // A to Z by title, so a reader scanning for a name finds it where expected.
-    'orderby'        => ['title' => 'ASC', 'ID' => 'ASC'],
-    's'              => $search !== '' ? $search : null,
-    'tax_query'      => $taxQuery ?: null,
+    // An empty post__in means "no restriction" to WP_Query, not "nothing".
+    'post__in'       => $pageIds !== [] ? $pageIds : [0],
+    'orderby'        => 'post__in',
+    'posts_per_page' => max(1, count($pageIds)),
+    'no_found_rows'  => true,
 ]);
 
 /* The page's own address, taken before the loop runs.
@@ -412,10 +452,10 @@ $wrapper = get_block_wrapper_attributes([
                 <?php wp_reset_postdata(); ?>
             </div>
 
-            <?php if ($query->max_num_pages > 1) : ?>
+            <?php if ($maxPages > 1) : ?>
                 <nav class="mt-[72px] flex items-center justify-center gap-7 font-display text-[17px]"
                      aria-label="<?php esc_attr_e('Resource pages', 'cadco-theme'); ?>">
-                    <?php for ($n = 1; $n <= (int) $query->max_num_pages; $n++) : ?>
+                    <?php for ($n = 1; $n <= $maxPages; $n++) : ?>
                         <?php if ($n === $paged) : ?>
                             <span aria-current="page" class="border-b-2 border-cadco-blue pb-1 font-bold text-cadco-blue"><?php echo (int) $n; ?></span>
                         <?php else : ?>
@@ -423,7 +463,7 @@ $wrapper = get_block_wrapper_attributes([
                         <?php endif; ?>
                     <?php endfor; ?>
 
-                    <?php if ($paged < (int) $query->max_num_pages) : ?>
+                    <?php if ($paged < $maxPages) : ?>
                         <a href="<?php echo $pageUrl($paged + 1); ?>" class="inline-flex items-center gap-2 font-bold text-true-black no-underline hover:text-cadco-blue">
                             <?php esc_html_e('Next', 'cadco-theme'); ?>
                             <svg class="h-4 w-5" viewBox="0 0 22 16" fill="none" aria-hidden="true">
