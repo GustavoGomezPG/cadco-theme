@@ -70,21 +70,11 @@
           }
         ]
       },
-      "measure": {
-        "type": "select",
-        "label": "Column measure",
-        "default": "even",
-        "options": [
-          {
-            "key": "even",
-            "label": "Even"
-          },
-          {
-            "key": "wideFirst",
-            "label": "Wide first (541 / 400)"
-          }
-        ],
-        "help": "Even splits the row. Wide first gives the opening column the longer measure, which is how the parts frame sets it; it applies to the first two columns only."
+      "evenColumns": {
+        "type": "toggle",
+        "label": "Equal columns (50/50)",
+        "default": false,
+        "help": "On: the columns split the row evenly. Off: the original layout, where the opening column gets the longer measure (541 / 400), as the parts frame sets it."
       }
     }
   }

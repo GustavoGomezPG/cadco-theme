@@ -39,7 +39,8 @@ $surface = ($attributes['surface'] ?? 'paper') === 'tint' ? 'bg-[#eef2f6]' : 'bg
    These are lg: rather than md:, because two columns of this width do not fit
    the 768px the md breakpoint allows: pinned there, the second column ran past
    the right edge of a tablet and gave the whole page a horizontal scrollbar. */
-$wideFirst = ($attributes['measure'] ?? 'even') === 'wideFirst';
+/* "Equal columns" on splits the row evenly; off keeps the frame's wide-first measure. */
+$wideFirst = empty($attributes['evenColumns']);
 
 $columnClass = static function (int $i) use ($wideFirst): string {
     if (! $wideFirst) {
