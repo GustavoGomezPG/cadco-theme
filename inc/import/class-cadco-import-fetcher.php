@@ -198,6 +198,73 @@ final class CADCO_Import_Fetcher
     }
 
     /**
+     * SharePoint and Dropbox serve their HTML viewers, not the file, to
+     * clients they do not recognise as a browser.
+     */
+    private const USER_AGENT = 'Mozilla/5.0 (compatible; CADCO-Catalogue-Importer/1.0; +https://cadco-ltd.com)';
+
+    /**
+     * Open a SharePoint sharing link before downloading through it, and
+     * return the cookies it set.
+     *
+     * A sharing link's anonymous access is granted when the link itself is
+     * opened: SharePoint redirects through guestaccess.aspx and sets the
+     * session cookies the download needs. The short /:b:/s/<token> links
+     * CADCO used before let download.aspx through without them; the long
+     * /:b:/r/.../AllItems.aspx?id=...&share=<token> links do not, and
+     * answer a bare download with a sign-in page. So the link is opened
+     * first with a cookie jar (Requests directly: wp_remote_get keeps only
+     * the last response's cookies, and the ones that matter are set on the
+     * redirects), and the download is sent with what it collected.
+     *
+     * Only for a sharing link on *.sharepoint.com that differs from the
+     * download address; anything else, or any failure, returns no cookies
+     * and the download goes ahead as before.
+     *
+     * @return array<string, string> cookie name => value
+     */
+    private static function sharepoint_handshake(string $url, string $origin, int $timeout): array
+    {
+        if ($origin === '' || $origin === $url
+            || preg_match('~^https://[a-z0-9-]+\.sharepoint\.com/:[a-z]:/~i', $origin) !== 1
+            || !apply_filters('cadco_import_sharepoint_handshake', true, $origin)) {
+            return [];
+        }
+
+        $requests = class_exists('\\WpOrg\\Requests\\Requests') ? '\\WpOrg\\Requests\\Requests' : (class_exists('\\Requests') ? '\\Requests' : '');
+        $jarClass = class_exists('\\WpOrg\\Requests\\Cookie\\Jar') ? '\\WpOrg\\Requests\\Cookie\\Jar' : (class_exists('\\Requests_Cookie_Jar') ? '\\Requests_Cookie_Jar' : '');
+
+        if ($requests === '' || $jarClass === '' || !wp_http_validate_url($origin)) {
+            return [];
+        }
+
+        $jar = new $jarClass();
+
+        try {
+            $requests::get($origin, ['Accept' => 'text/html'], [
+                'cookies'          => $jar,
+                'useragent'        => self::USER_AGENT,
+                'timeout'          => $timeout,
+                'follow_redirects' => true,
+                'redirects'        => 10,
+                // WordPress's own CA bundle, as wp_remote_get() uses:
+                // Requests' default path does not resolve on every host.
+                'verify'           => ABSPATH . WPINC . '/certificates/ca-bundle.crt',
+            ]);
+        } catch (\Throwable $e) {
+            return [];
+        }
+
+        $out = [];
+
+        foreach ($jar as $name => $cookie) {
+            $out[(string) $name] = (string) $cookie->value;
+        }
+
+        return $out;
+    }
+
+    /**
      * Download $url into a temporary file.
      *
      * $origin is the link as the workbook gave it, used only to name the
@@ -232,6 +299,7 @@ final class CADCO_Import_Fetcher
         // import. The command line has no such limit.
         $web     = function_exists('wp_doing_ajax') && wp_doing_ajax();
         $timeout = (int) apply_filters('cadco_import_media_timeout', $web ? 25 : 45);
+        $cookies = self::sharepoint_handshake($url, $origin, $timeout);
 
         for ($attempt = 1; $attempt <= max(1, $attempts); $attempt++) {
             $tmp = wp_tempnam('cadco-media');
@@ -244,8 +312,9 @@ final class CADCO_Import_Fetcher
                 'limit_response_size' => $max + 1,
                 // SharePoint and Dropbox serve their HTML viewers, not the
                 // file, to clients they do not recognise as a browser.
-                'user-agent'          => 'Mozilla/5.0 (compatible; CADCO-Catalogue-Importer/1.0; +https://cadco-ltd.com)',
+                'user-agent'          => self::USER_AGENT,
                 'headers'             => ['Accept' => '*/*'],
+                'cookies'             => $cookies,
             ]);
 
             if (is_wp_error($response)) {

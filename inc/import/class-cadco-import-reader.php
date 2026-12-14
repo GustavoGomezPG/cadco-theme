@@ -21,7 +21,10 @@ use PhpOffice\PhpSpreadsheet\IOFactory;
 final class CADCO_Import_Reader
 {
     /**
-     * @return array{rows: list<array<string, mixed>>, errors: list<array<string, mixed>>}
+     * 'library' is the MEDIA RESOURCES tab: the Resource Center's featured
+     * media in CADCO's order (see library()). Empty when the tab is absent.
+     *
+     * @return array{rows: list<array<string, mixed>>, errors: list<array<string, mixed>>, library: list<array{position:int,name:string,media:string,link:string,row:int}>}
      */
     public static function read(string $path): array
     {
@@ -30,8 +33,9 @@ final class CADCO_Import_Reader
 
         if (!is_readable($path)) {
             return [
-                'rows'   => [],
-                'errors' => [self::error('', null, '', sprintf('The file could not be read: %s', $path))],
+                'rows'    => [],
+                'errors'  => [self::error('', null, '', sprintf('The file could not be read: %s', $path))],
+                'library' => [],
             ];
         }
 
@@ -47,19 +51,27 @@ final class CADCO_Import_Reader
             $book = $reader->load($path);
         } catch (\Throwable $e) {
             return [
-                'rows'   => [],
-                'errors' => [self::error('', null, '', 'The file could not be opened as a spreadsheet: ' . $e->getMessage())],
+                'rows'    => [],
+                'errors'  => [self::error('', null, '', 'The file could not be opened as a spreadsheet: ' . $e->getMessage())],
+                'library' => [],
             ];
         }
 
-        $known = array_map('strtoupper', cadco_import_sheets());
-        $seen  = [];
+        $known   = array_map('strtoupper', cadco_import_sheets());
+        $seen    = [];
+        $library = [];
 
         foreach ($book->getWorksheetIterator() as $sheet) {
             $title = trim($sheet->getTitle());
 
             // Sheets beginning with '_' are the workbook's own working notes.
             if (str_starts_with($title, '_')) {
+                continue;
+            }
+
+            // Not products: the Resource Center's featured media.
+            if (strcasecmp($title, cadco_import_library_sheet()) === 0) {
+                $library = self::library($sheet);
                 continue;
             }
 
@@ -105,7 +117,50 @@ final class CADCO_Import_Reader
             }
         }
 
-        return ['rows' => $rows, 'errors' => $errors];
+        return ['rows' => $rows, 'errors' => $errors, 'library' => $library];
+    }
+
+    /**
+     * The MEDIA RESOURCES tab: section headings and linked files, down
+     * column A.
+     *
+     * A cell with a link is an item, shown in the Resource Center in this
+     * order. A cell without one is a section heading ("Catalog", "Brochure")
+     * that files the items under it as that media type. Text in other
+     * columns is CADCO's own notes and is ignored.
+     *
+     * @return list<array{position:int,name:string,media:string,link:string,row:int}>
+     */
+    private static function library(\PhpOffice\PhpSpreadsheet\Worksheet\Worksheet $sheet): array
+    {
+        $items   = [];
+        $heading = '';
+        $last    = $sheet->getHighestDataRow('A');
+
+        for ($r = 1; $r <= $last; $r++) {
+            $name = trim((string) $sheet->getCell([1, $r])->getValue());
+
+            if ($name === '') {
+                continue;
+            }
+
+            $link = self::with_hyperlink($sheet, 1, $r, '');
+
+            if ($link === '') {
+                $heading = $name;
+                continue;
+            }
+
+            $items[] = [
+                'position' => count($items) + 1,
+                'name'     => $name,
+                'media'    => cadco_import_library_media($heading !== '' ? $heading : 'Brochure'),
+                'link'     => $link,
+                'row'      => $r,
+            ];
+        }
+
+        return $items;
     }
 
     /**

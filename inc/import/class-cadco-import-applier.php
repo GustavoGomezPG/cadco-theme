@@ -151,6 +151,7 @@ final class CADCO_Import_Applier
                     'spec-sheet' => __('spec sheet', 'cadco-theme'),
                     'manual'     => __('manual', 'cadco-theme'),
                     'video'      => __('video', 'cadco-theme'),
+                    'library'    => __('featured document', 'cadco-theme'),
                 ];
                 $kinds = array_map(static fn ($r): string => $roles[(string) $r] ?? (string) $r, (array) ($job['roles'] ?? []));
 
@@ -179,6 +180,12 @@ final class CADCO_Import_Applier
                     /* translators: %d: number of documents and videos */
                     __('linking %d documents and videos to their products', 'cadco-theme'),
                     count((array) ($job['only'] ?? []))
+                )];
+            case 'media-library':
+                return ['phase' => 'resources', 'label' => sprintf(
+                    /* translators: %d: number of featured resources */
+                    __('Updating the %d featured resources (MEDIA RESOURCES tab)', 'cadco-theme'),
+                    count((array) ($job['items'] ?? []))
                 )];
             case 'media-cleanup':
                 return ['phase' => 'cleanup', 'label' => __('Removing resources the workbook no longer lists', 'cadco-theme')];
@@ -378,18 +385,26 @@ final class CADCO_Import_Applier
      * works now — and a product skipped as unchanged must not be skipped for
      * that.
      *
+     * The MEDIA RESOURCES list ($library, from the Reader) runs with the
+     * media stage: its files are downloaded like any other, then the
+     * library resources are written and given their featured order.
+     *
      * @param list<array<string, mixed>> $rows normalised rows
+     * @param list<array<string, mixed>> $library the Reader's 'library'
      * @return list<array<string, mixed>>
      */
-    public static function build_run_queue(CADCO_Import_Plan $plan, array $rows, bool $refresh_media = false, bool $skip_media = false): array
+    public static function build_run_queue(CADCO_Import_Plan $plan, array $rows, bool $refresh_media = false, bool $skip_media = false, array $library = []): array
     {
         if ($skip_media || !self::media_enabled()) {
             return self::build_queue($plan);
         }
 
+        $media = CADCO_Import_Media_Plan::build($rows);
+
         return array_merge(
             self::build_queue($plan),
-            CADCO_Import_Media_Applier::queue(CADCO_Import_Media_Plan::build($rows), $refresh_media)
+            CADCO_Import_Media_Applier::queue($media, $refresh_media),
+            CADCO_Import_Media_Applier::library_queue($library, $media->tenant(), $refresh_media)
         );
     }
 
@@ -521,6 +536,10 @@ final class CADCO_Import_Applier
                 $product->{'set_' . $setter}($value);
             }
         }
+
+        // CADCO's Sort Order. An empty or unreadable cell ranks 0, which
+        // sorts by name within the group, as before Sort Order existed.
+        $product->set_menu_order(cadco_import_sort_rank((string) ($row['Sort Order'] ?? '')) ?? 0);
 
         $product->set_category_ids(self::category_ids($row));
         $product->set_tag_ids(self::tag_ids($row));
@@ -809,7 +828,24 @@ final class CADCO_Import_Applier
             return $created->get_error_code() === 'term_exists' && is_int($data) ? $data : 0;
         }
 
-        return (int) $created['term_id'];
+        $term_id = (int) $created['term_id'];
+
+        // A new category goes after its siblings. Without an 'order' value
+        // WooCommerce sorts it first, ahead of the order an editor set in
+        // Products > Categories (the sidebar's and the category pages'
+        // order); a merged accessories category landed above the carts it
+        // belongs under that way.
+        if ($taxonomy === 'product_cat') {
+            $last = 0;
+
+            foreach ((array) get_terms(['taxonomy' => 'product_cat', 'parent' => $parent, 'hide_empty' => false, 'fields' => 'ids', 'exclude' => [$term_id]]) as $sibling) {
+                $last = max($last, (int) get_term_meta((int) $sibling, 'order', true) + 1);
+            }
+
+            update_term_meta($term_id, 'order', $last);
+        }
+
+        return $term_id;
     }
 
     /**

@@ -491,7 +491,64 @@ function cadco_import_resource_media_terms(): array
         'spec-sheet' => 'Spec Sheet',
         'manual'     => 'Manual',
         'video'      => 'Video',
+        // The MEDIA RESOURCES tab's section headings.
+        'catalog'    => 'Catalog',
+        'brochure'   => 'Brochure',
+        'media-kit'  => 'Media Kit',
     ];
+}
+
+/**
+ * The tab listing the Resource Center's featured media, in the order the
+ * library shows them first. Not a product sheet: the Reader reads it apart.
+ */
+function cadco_import_library_sheet(): string
+{
+    return 'MEDIA RESOURCES';
+}
+
+/**
+ * The resource_media slug a MEDIA RESOURCES section heading files its items
+ * under: "Catalog" -> catalog, "Brochure" -> brochure, "Cadco Media Kit" ->
+ * media-kit. The brand prefix and a plural "s" are dropped so a heading
+ * written either way lands in the same filter.
+ */
+function cadco_import_library_media(string $heading): string
+{
+    $name = trim((string) preg_replace('~^cadco\s+~i', '', trim($heading)));
+    $name = (string) preg_replace('~s$~i', '', $name);
+
+    // A plain slug, without WordPress: this file is loaded by unit tests.
+    return trim((string) preg_replace('~[^a-z0-9]+~', '-', strtolower($name)), '-');
+}
+
+/**
+ * A Sort Order cell as a number the catalogue can sort on, or null when the
+ * cell is empty or not in CADCO's form.
+ *
+ * CADCO writes a group letter and a position: "A1", "B7", "E24". The letter
+ * is the sub-category group in the sidebar's order (A Bakerlux Classic, B
+ * Bakerlux Pro ...) and the number the place within it, so "B7" ranks as
+ * 2007: every A before every B, and B7 before B10. A bare number is a
+ * position with no group.
+ */
+function cadco_import_sort_rank(string $cell): ?int
+{
+    $cell = strtoupper(trim($cell));
+
+    if ($cell === '') {
+        return null;
+    }
+
+    if (preg_match('~^(\d{1,4})$~', $cell, $m) === 1) {
+        return (int) $m[1];
+    }
+
+    if (preg_match('~^([A-Z])\s*-?\s*(\d{1,3})$~', $cell, $m) === 1) {
+        return (ord($m[1]) - 64) * 1000 + (int) $m[2];
+    }
+
+    return null;
 }
 
 /**
@@ -564,6 +621,8 @@ function cadco_import_native_columns(): array
         'Weight'                                  => 'weight',
         'Brand Name'                              => 'brand',
         'Type'                                    => 'category',
+        // CADCO's position within the category, e.g. "B7": see cadco_import_sort_rank().
+        'Sort Order'                              => 'menu_order',
         'Specialties'                             => 'tags',
     ];
 }

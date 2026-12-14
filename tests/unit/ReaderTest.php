@@ -211,6 +211,43 @@ final class ReaderTest extends TestCase
         self::assertSame('https://example.com/alias.pdf', $bySku['BLC-113']['Install / Manual URL']);
     }
 
+    public function test_the_media_resources_tab_is_read_as_the_featured_list(): void
+    {
+        $pdf = 'https://cadcoltd232.sharepoint.com/:b:/r/sites/CADCOMediaLibrary/Shared%20Documents/Forms/AllItems.aspx?id=%2Fx.pdf&share=cQpAAA';
+
+        // The real tab's shape: headings without links down column A, each
+        // linked file under the heading that names its media type.
+        FixtureBuilder::write($this->path, FixtureBuilder::completeSheets([
+            'MEDIA RESOURCES' => [
+                ['Cadco Media Kit' => ['text' => 'Cadco Digital Assets', 'link' => '../../:f:/r/sites/CADCOMediaLibrary/Shared%20Documents&share=cgAAA']],
+                ['Cadco Media Kit' => 'Catalog'],
+                ['Cadco Media Kit' => ['text' => '2027 Cadco Condensed Catalog.pdf', 'link' => $pdf]],
+                ['Cadco Media Kit' => 'Brochure'],
+                ['Cadco Media Kit' => ['text' => 'VariKwik_Product Brochure .pdf', 'link' => $pdf]],
+            ],
+        ]));
+
+        $result = \CADCO_Import_Reader::read($this->path);
+
+        self::assertSame([], $result['errors'], 'the tab is not an unrecognised sheet');
+        self::assertSame(
+            [
+                [1, 'Cadco Digital Assets', 'media-kit'],
+                [2, '2027 Cadco Condensed Catalog.pdf', 'catalog'],
+                [3, 'VariKwik_Product Brochure .pdf', 'brochure'],
+            ],
+            array_map(static fn (array $i): array => [$i['position'], $i['name'], $i['media']], $result['library'])
+        );
+        self::assertSame($pdf, $result['library'][1]['link']);
+    }
+
+    public function test_a_workbook_without_the_media_resources_tab_has_an_empty_list(): void
+    {
+        FixtureBuilder::write($this->path, FixtureBuilder::completeSheets());
+
+        self::assertSame([], \CADCO_Import_Reader::read($this->path)['library']);
+    }
+
     public function test_a_media_cells_hyperlink_is_appended_to_its_text(): void
     {
         // The shape the real workbook has: the file name on screen, a

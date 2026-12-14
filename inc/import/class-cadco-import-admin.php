@@ -190,7 +190,7 @@ final class CADCO_Import_Admin
      * planner itself (design spec §8.4).
      *
      * @param list<array{post_id:int,sku:string,upc:string,hash:string,snapshot?:array<string,string>}> $trashed
-     * @return array{report:CADCO_Import_Report,plan:?CADCO_Import_Plan,rows:array,changes:array}
+     * @return array{report:CADCO_Import_Report,plan:?CADCO_Import_Plan,rows:array,changes:array,library:array}
      */
     public static function run_pipeline(string $path, array $trashed = []): array
     {
@@ -207,6 +207,7 @@ final class CADCO_Import_Admin
             'plan'    => $plan,
             'rows'    => $normalised['rows'],
             'changes' => $normalised['changes'],
+            'library' => $read['library'] ?? [],
         ];
     }
 
@@ -1369,7 +1370,8 @@ final class CADCO_Import_Admin
                 $plan,
                 $result['rows'],
                 !empty($_POST['refresh_media']),
-                !empty($_POST['skip_media'])
+                !empty($_POST['skip_media']),
+                $result['library']
             );
             // Not queue.php.ser: mod_mime matches ANY dot-separated
             // extension, not just the last, so a name ending in .php...ser

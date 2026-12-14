@@ -44,6 +44,12 @@ final class CADCO_Import_Media_Applier
     public const PRODUCT_TERM  = '_cadco_product_id';
     public const PREVIEW_OF    = '_cadco_import_preview_of';
 
+    /** A MEDIA RESOURCES item's identity: its name in the tab, normalised. */
+    public const LIBRARY_META  = '_cadco_library_item';
+
+    /** Position in the MEDIA RESOURCES list; the Resource Center shows these first. */
+    public const FEATURED_META = '_cadco_resource_featured';
+
     /** Resource jobs handle this many resources each. */
     private const RESOURCE_CHUNK = 15;
 
@@ -178,12 +184,245 @@ final class CADCO_Import_Media_Applier
 
                 case 'media-cleanup':
                     return self::cleanup_job($job);
+
+                case 'media-library':
+                    return self::library_job($job);
             }
 
             return 'MEDIA FAILED: unknown job ' . (string) $job['op'];
         } catch (\Throwable $e) {
             return 'MEDIA FAILED: ' . $e->getMessage();
         }
+    }
+
+    /* ---------------------------------------------------------------------
+       MEDIA RESOURCES: the Resource Center's featured list
+       --------------------------------------------------------------------- */
+
+    /**
+     * Jobs for the MEDIA RESOURCES tab: a download for each file not yet in
+     * the library, then one job that writes the resources in CADCO's order.
+     *
+     * A file link is downloaded and hosted here, like a spec sheet, so the
+     * card gets a first-page preview and keeps working whatever happens to
+     * the SharePoint share. A folder or any other page is kept as a link.
+     * An empty list (no tab) changes nothing, so an older workbook does not
+     * wipe the featured order.
+     *
+     * @param list<array{position:int,name:string,media:string,link:string,row:int}> $library
+     * @return list<array<string, mixed>>
+     */
+    public static function library_queue(array $library, string $tenant, bool $refresh = false): array
+    {
+        if ($library === []) {
+            return [];
+        }
+
+        if ($tenant === '') {
+            $tenant = CADCO_Import_Media::tenant_host(array_column($library, 'link'));
+        }
+
+        $jobs  = [];
+        $items = [];
+
+        foreach ($library as $entry) {
+            $res  = CADCO_Import_Media::resolve((string) $entry['link'], $tenant);
+            $item = [
+                'position' => (int) $entry['position'],
+                'name'     => (string) $entry['name'],
+                'media'    => (string) $entry['media'],
+                'kind'     => 'link',
+                'key'      => '',
+                'url'      => (string) $res['url'],
+            ];
+
+            if ($res['kind'] === CADCO_Import_Media::KIND_FILE && $res['fetch'] !== '') {
+                $item['kind'] = 'file';
+                $item['key']  = (string) $res['key'];
+
+                if ($refresh || self::attachment_for($item['key']) <= 0) {
+                    $jobs[] = [
+                        'op'      => 'media-fetch',
+                        'key'     => $item['key'],
+                        'fetch'   => (string) $res['fetch'],
+                        'url'     => (string) $res['url'],
+                        'roles'   => ['library'],
+                        'models'  => [(string) $entry['name']],
+                        'refresh' => $refresh,
+                    ];
+                }
+            }
+
+            $items[] = $item;
+        }
+
+        $jobs[] = ['op' => 'media-library', 'items' => $items];
+
+        return $jobs;
+    }
+
+    /**
+     * The name a MEDIA RESOURCES item is known by from run to run.
+     */
+    public static function library_identity(string $name): string
+    {
+        $name = strtolower(trim((string) preg_replace('~\.(pdf|docx?|xlsx?|pptx?|zip)$~i', '', trim($name))));
+
+        return (string) preg_replace('~[\s_]+~', ' ', $name);
+    }
+
+    /**
+     * The card title for a MEDIA RESOURCES item: its file name without the
+     * extension, underscores as spaces ("VariKwik_Product Brochure .pdf"
+     * -> "VariKwik Product Brochure").
+     */
+    public static function library_title(string $name): string
+    {
+        $title = (string) preg_replace('~\.(pdf|docx?|xlsx?|pptx?|zip)$~i', '', trim($name));
+
+        return trim((string) preg_replace('~[\s_]+~', ' ', $title));
+    }
+
+    /**
+     * @param array<string, mixed> $job
+     */
+    private static function library_job(array $job): string
+    {
+        $counts = ['created' => 0, 'updated' => 0, 'unchanged' => 0];
+        $failed = [];
+        $listed = [];
+
+        foreach ((array) $job['items'] as $item) {
+            $identity = self::library_identity((string) $item['name']);
+            $title    = self::library_title((string) $item['name']);
+            $position = (int) $item['position'];
+
+            if ($identity === '') {
+                continue;
+            }
+
+            $attachment = 0;
+            $url        = (string) $item['url'];
+
+            if ($item['kind'] === 'file') {
+                $attachment = self::attachment_for((string) $item['key']);
+
+                if ($attachment <= 0) {
+                    $failed[] = sprintf('%s (the file did not download)', $title);
+                    continue;
+                }
+
+                $url = (string) wp_get_attachment_url($attachment);
+            } elseif ($url === '') {
+                $failed[] = sprintf('%s (not a link the website can open)', $title);
+                continue;
+            }
+
+            $found = get_posts([
+                'post_type'      => 'resource',
+                'post_status'    => ['publish', 'draft', 'pending', 'private', 'future', 'trash'],
+                'posts_per_page' => 1,
+                'orderby'        => 'ID',
+                'order'          => 'ASC',
+                'meta_key'       => self::LIBRARY_META,
+                'meta_value'     => $identity,
+                'no_found_rows'  => true,
+            ]);
+            $existing = $found ? $found[0] : null;
+
+            // An editor trashed it: their decision, not brought back.
+            if ($existing !== null && $existing->post_status === 'trash') {
+                continue;
+            }
+
+            $kind = $item['kind'] === 'file' ? 'file' : 'link';
+
+            if ($existing === null) {
+                $id = wp_insert_post(['post_type' => 'resource', 'post_status' => 'publish', 'post_title' => $title], true);
+
+                if (is_wp_error($id)) {
+                    $failed[] = sprintf('%s (%s)', $title, $id->get_error_message());
+                    continue;
+                }
+
+                $id = (int) $id;
+                update_post_meta($id, self::LIBRARY_META, $identity);
+                update_post_meta($id, self::TITLE_META, $title);
+                $counts['created']++;
+                $changed = true;
+            } else {
+                $id      = (int) $existing->ID;
+                $changed = false;
+
+                // The title is the importer's only while it is still the one
+                // it wrote: an editor's rename is kept.
+                $last = (string) get_post_meta($id, self::TITLE_META, true);
+
+                if ($existing->post_title === $last && $title !== $last) {
+                    wp_update_post(['ID' => $id, 'post_title' => $title]);
+                    update_post_meta($id, self::TITLE_META, $title);
+                    $changed = true;
+                }
+            }
+
+            $writes = [
+                'cadco_resource_link_type' => $kind,
+                'cadco_resource_url'       => esc_url_raw($url),
+                'cadco_resource_file_id'   => $kind === 'file' ? $attachment : 0,
+                self::FEATURED_META        => $position,
+            ];
+
+            foreach ($writes as $key => $value) {
+                if ((string) get_post_meta($id, $key, true) !== (string) $value) {
+                    update_post_meta($id, $key, $value);
+                    $changed = true;
+                }
+            }
+
+            if (!self::has_media_term($id, (string) $item['media'])) {
+                self::set_media_term($id, (string) $item['media']);
+                $changed = true;
+            }
+
+            if ($kind === 'file' && self::preview_due($id, $attachment)) {
+                $changed = self::document_preview($id, $attachment, $title) || $changed;
+            }
+
+            if ($existing !== null) {
+                $counts[$changed ? 'updated' : 'unchanged']++;
+            }
+
+            $listed[$id] = true;
+        }
+
+        // Anything featured before but not on the list any more drops back
+        // into the ordinary A-Z order. It is not removed: an item leaving the
+        // featured list is not the same as a document leaving the library.
+        $unfeatured = 0;
+
+        foreach (get_posts([
+            'post_type'      => 'resource',
+            'post_status'    => 'any',
+            'posts_per_page' => -1,
+            'fields'         => 'ids',
+            'meta_key'       => self::FEATURED_META,
+            'no_found_rows'  => true,
+        ]) as $id) {
+            if (!isset($listed[(int) $id])) {
+                delete_post_meta((int) $id, self::FEATURED_META);
+                $unfeatured++;
+            }
+        }
+
+        $line = sprintf(
+            'Featured resources: %d created, %d updated, %d unchanged%s',
+            $counts['created'],
+            $counts['updated'],
+            $counts['unchanged'],
+            $unfeatured > 0 ? sprintf(', %d no longer featured', $unfeatured) : ''
+        );
+
+        return $failed === [] ? $line : 'MEDIA FAILED ' . $line . ': ' . implode('; ', $failed);
     }
 
     /* ---------------------------------------------------------------------

@@ -21,6 +21,33 @@ final class FieldMapTest extends TestCase
         );
     }
 
+    public function test_sort_order_ranks_by_group_letter_then_position(): void
+    {
+        self::assertSame(1001, cadco_import_sort_rank('A1'));
+        self::assertSame(2007, cadco_import_sort_rank('B7'));
+        self::assertSame(5024, cadco_import_sort_rank(' e24 '));
+        self::assertSame(12, cadco_import_sort_rank('12'));
+
+        // Every A before every B, and B7 before B10.
+        self::assertLessThan(cadco_import_sort_rank('B1'), cadco_import_sort_rank('A99'));
+        self::assertLessThan(cadco_import_sort_rank('B10'), cadco_import_sort_rank('B7'));
+    }
+
+    public function test_an_empty_or_unreadable_sort_order_has_no_rank(): void
+    {
+        self::assertNull(cadco_import_sort_rank(''));
+        self::assertNull(cadco_import_sort_rank('first'));
+        self::assertNull(cadco_import_sort_rank('AB1'));
+    }
+
+    public function test_media_resources_headings_map_to_media_types(): void
+    {
+        self::assertSame('catalog', cadco_import_library_media('Catalog'));
+        self::assertSame('brochure', cadco_import_library_media('Brochures'));
+        self::assertSame('media-kit', cadco_import_library_media('Cadco Media Kit'));
+        self::assertSame('MEDIA RESOURCES', cadco_import_library_sheet());
+    }
+
     public function test_every_sheet_maps_to_a_category_name(): void
     {
         foreach (cadco_import_sheets() as $sheet) {

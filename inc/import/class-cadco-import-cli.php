@@ -115,7 +115,7 @@ final class CADCO_Import_CLI
 
         $queue = $skip_media
             ? CADCO_Import_Applier::build_queue($plan)
-            : CADCO_Import_Applier::build_run_queue($plan, $result['rows'], isset($assoc['refresh-media']));
+            : CADCO_Import_Applier::build_run_queue($plan, $result['rows'], isset($assoc['refresh-media']), false, $result['library']);
 
         $failures = $this->apply($queue);
 
@@ -157,7 +157,11 @@ final class CADCO_Import_CLI
         $media = CADCO_Import_Media_Plan::build($result['rows']);
         $this->print_media($media, CADCO_Import_Media_Applier::preview($media), false);
 
-        $this->finish($this->apply(CADCO_Import_Media_Applier::queue($media, isset($assoc['refresh']))));
+        // The MEDIA RESOURCES list is media too: its downloads are retried here.
+        $this->finish($this->apply(array_merge(
+            CADCO_Import_Media_Applier::queue($media, isset($assoc['refresh'])),
+            CADCO_Import_Media_Applier::library_queue($result['library'], $media->tenant(), isset($assoc['refresh']))
+        )));
     }
 
     /**
@@ -177,6 +181,7 @@ final class CADCO_Import_CLI
                 : null,
             'rows'    => $normalised['rows'],
             'changes' => $normalised['changes'],
+            'library' => $read['library'] ?? [],
         ];
     }
 
