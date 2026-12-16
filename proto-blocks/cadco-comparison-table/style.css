@@ -2,6 +2,10 @@
  * Cadco Comparison Table.
  */
 .cadco-cmp__card {
+    /* The card is the table's scroll box. It must also be the positioning
+       context, or the absolutely placed screen-reader labels inside the cells
+       are placed against the page and widen it on phones. */
+    position: relative;
     box-shadow: 0 2px 18px rgba(16, 32, 48, 0.07);
 }
 
