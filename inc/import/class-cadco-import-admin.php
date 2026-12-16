@@ -132,6 +132,8 @@ final class CADCO_Import_Admin
                 /* translators: {size} is a file size, {percent} a percentage */
                 'checkUploading'   => __('Uploading the workbook ({size}) — {percent}%', 'cadco-theme'),
                 'checkReading'     => __('Reading the sheets and rows of the workbook…', 'cadco-theme'),
+                'checkDownloading' => __('Downloading the workbook from its link…', 'cadco-theme'),
+                'linkName'         => __('Workbook from link', 'cadco-theme'),
                 'checkValidating'  => __('Checking every row against the import rules…', 'cadco-theme'),
                 'checkPlanning'    => __('Comparing the workbook with the products already on the site, and listing every change…', 'cadco-theme'),
                 /* translators: {count} is the number of changes the plan contains */
@@ -429,31 +431,17 @@ final class CADCO_Import_Admin
      */
     private static function handle_upload(): ?array
     {
-        if (!isset($_FILES['workbook'])) {
-            CADCO_Import_View::notice('error', __('No file was uploaded.', 'cadco-theme'));
+        $staged = self::stage_workbook();
+
+        if (!$staged['ok']) {
+            CADCO_Import_View::notice('error', $staged['error']);
 
             return null;
         }
 
-        $file          = $_FILES['workbook'];
-        $reject_reason = self::reject_invalid_upload($file);
-
-        if ($reject_reason !== null) {
-            CADCO_Import_View::notice('error', $reject_reason);
-
-            return null;
-        }
-
-        $archive = CADCO_Import_Archive::create(get_current_user_id());
-        $dir     = $archive['dir'];
-
-        $path = $dir . '/workbook.xlsx';
-
-        if (!move_uploaded_file($file['tmp_name'], $path)) {
-            CADCO_Import_View::notice('error', __('The uploaded file could not be saved.', 'cadco-theme'));
-
-            return null;
-        }
+        $archive = $staged['archive'];
+        $path    = $staged['path'];
+        $file    = ['name' => $staged['name']];
 
         $result             = self::run_pipeline($path);
         // Kept alongside the pipeline's own output purely for the stage
@@ -516,24 +504,16 @@ final class CADCO_Import_Admin
             wp_send_json_error(['message' => __('Not allowed.', 'cadco-theme')], 403);
         }
 
-        if (!isset($_FILES['workbook'])) {
-            wp_send_json_error(['message' => __('No file was uploaded.', 'cadco-theme')], 400);
+        $staged = self::stage_workbook();
+
+        if (!$staged['ok']) {
+            wp_send_json_error(['message' => $staged['error']], $staged['status']);
         }
 
-        $file          = $_FILES['workbook'];
-        $reject_reason = self::reject_invalid_upload($file);
-
-        if ($reject_reason !== null) {
-            wp_send_json_error(['message' => $reject_reason], 400);
-        }
-
-        $archive = CADCO_Import_Archive::create(get_current_user_id());
+        $archive = $staged['archive'];
         $dir     = $archive['dir'];
-        $path    = $dir . '/workbook.xlsx';
-
-        if (!move_uploaded_file($file['tmp_name'], $path)) {
-            wp_send_json_error(['message' => __('The uploaded file could not be saved.', 'cadco-theme')], 500);
-        }
+        $path    = $staged['path'];
+        $file    = ['name' => $staged['name']];
 
         $read       = CADCO_Import_Reader::read($path);
         $normalised = CADCO_Import_Normaliser::normalise($read['rows']);
@@ -1084,6 +1064,66 @@ final class CADCO_Import_Admin
         }
 
         return $dir;
+    }
+
+    /**
+     * Put the workbook for a new check into a fresh run archive, from
+     * whichever the form sent: an uploaded file, or a link to download it
+     * from (CADCO_Import_Workbook_Link). A file wins when both arrive. A link
+     * that works is remembered, so the form offers it next time.
+     *
+     * The archive is created only once the workbook is in hand, so a refused
+     * upload or a dead link leaves no empty run behind.
+     *
+     * @return array{ok: bool, error: string, status: int, archive: array{run_id: string, dir: string}|null, path: string, name: string}
+     */
+    private static function stage_workbook(): array
+    {
+        $fail = static fn (string $error, int $status = 400): array => ['ok' => false, 'error' => $error, 'status' => $status, 'archive' => null, 'path' => '', 'name' => ''];
+
+        $hasFile = isset($_FILES['workbook']) && (int) ($_FILES['workbook']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+        $link    = trim(wp_unslash(self::request_string($_POST['workbook_url'] ?? '')));
+
+        if ($hasFile) {
+            $file          = $_FILES['workbook'];
+            $reject_reason = self::reject_invalid_upload($file);
+
+            if ($reject_reason !== null) {
+                return $fail($reject_reason);
+            }
+
+            $archive = CADCO_Import_Archive::create(get_current_user_id());
+            $path    = $archive['dir'] . '/workbook.xlsx';
+
+            if (!move_uploaded_file($file['tmp_name'], $path)) {
+                return $fail(__('The uploaded file could not be saved.', 'cadco-theme'), 500);
+            }
+
+            return ['ok' => true, 'error' => '', 'status' => 200, 'archive' => $archive, 'path' => $path, 'name' => (string) $file['name']];
+        }
+
+        if ($link === '') {
+            return $fail(__('Choose the workbook file, or paste its link.', 'cadco-theme'));
+        }
+
+        $got = CADCO_Import_Workbook_Link::download($link);
+
+        if (!$got['ok']) {
+            return $fail($got['error']);
+        }
+
+        $archive = CADCO_Import_Archive::create(get_current_user_id());
+        $path    = $archive['dir'] . '/workbook.xlsx';
+
+        if (!rename($got['path'], $path)) {
+            CADCO_Import_Fetcher::discard($got['path']);
+
+            return $fail(__('The downloaded workbook could not be saved.', 'cadco-theme'), 500);
+        }
+
+        CADCO_Import_Workbook_Link::remember($link);
+
+        return ['ok' => true, 'error' => '', 'status' => 200, 'archive' => $archive, 'path' => $path, 'name' => $got['name']];
     }
 
     /**

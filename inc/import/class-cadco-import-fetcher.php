@@ -44,6 +44,10 @@ final class CADCO_Import_Fetcher
         'webp' => ['mime' => 'image/webp', 'ext' => 'webp', 'image' => true],
         'mp4'  => ['mime' => 'video/mp4', 'ext' => 'mp4', 'image' => false],
         'mov'  => ['mime' => 'video/quicktime', 'ext' => 'mov', 'image' => false],
+        // Only ever returned when the caller asks for a workbook (fetch()'s
+        // $expect): sniff() never answers 'xlsx', so media links to
+        // spreadsheets are still refused as before.
+        'xlsx' => ['mime' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'ext' => 'xlsx', 'image' => false],
     ];
 
     /**
@@ -271,9 +275,12 @@ final class CADCO_Import_Fetcher
      * file when the server does not: a SharePoint sharing link carries the
      * file's name in its id= path, where the download address does not.
      *
+     * $expect 'xlsx' fetches the product workbook instead of a media file:
+     * the body must then be a zip (an .xlsx is one), and nothing else passes.
+     *
      * @return array{ok: bool, path: string, type: string, mime: string, name: string, size: int, sha256: string, error: string, retryable: bool}
      */
-    public static function fetch(string $url, string $key, string $origin = '', int $attempts = 2): array
+    public static function fetch(string $url, string $key, string $origin = '', int $attempts = 2, string $expect = ''): array
     {
         $result = [
             'ok'        => false,
@@ -333,7 +340,9 @@ final class CADCO_Import_Fetcher
             $status = (int) wp_remote_retrieve_response_code($response);
             $size   = is_file($tmp) ? (int) filesize($tmp) : 0;
             $head   = $size > 0 ? (string) file_get_contents($tmp, false, null, 0, 2048) : '';
-            $type   = $status === 200 ? self::sniff($head) : '';
+            $type   = $status !== 200 ? '' : ($expect === 'xlsx'
+                ? (str_starts_with($head, "PK\x03\x04") ? 'xlsx' : '')
+                : self::sniff($head));
 
             if ($size > $max) {
                 self::discard($tmp);

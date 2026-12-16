@@ -3,9 +3,12 @@
 /**
  * The importer on the command line.
  *
- *   wp cadco-import check <workbook.xlsx>
- *   wp cadco-import run   <workbook.xlsx> [--approve-renames=<upcs|all>] [--refresh-media] [--skip-media] [--yes]
- *   wp cadco-import media <workbook.xlsx> [--refresh]
+ *   wp cadco-import check [<workbook.xlsx|link>]
+ *   wp cadco-import run   [<workbook.xlsx|link>] [--approve-renames=<upcs|all>] [--refresh-media] [--skip-media] [--yes]
+ *   wp cadco-import media [<workbook.xlsx|link>] [--refresh]
+ *
+ * The workbook is a file, its sharing link, or omitted: then the link last
+ * used (here or on the import screen) is downloaded again.
  *
  * The same pipeline as Products > Import, unit for unit: read, normalise,
  * validate, plan, apply, media. Nothing here decides anything the admin
@@ -25,14 +28,18 @@ if (!defined('WP_CLI') || !WP_CLI) {
 
 final class CADCO_Import_CLI
 {
+    /** @var array<string, string> downloaded temp path => the workbook's own file name */
+    private array $downloaded = [];
+
     /**
      * Check a workbook: validation, the plan, and what the media stage would
      * do. Writes nothing.
      *
      * ## OPTIONS
      *
-     * <file>
-     * : Path to the product workbook (.xlsx).
+     * [<file>]
+     * : Path to the product workbook (.xlsx), or its sharing link. Omit it to
+     * download the workbook from the link last used.
      *
      * [--notices]
      * : List every media notice, not just the counts.
@@ -40,6 +47,8 @@ final class CADCO_Import_CLI
      * ## EXAMPLES
      *
      *     wp cadco-import check "Product Index Spreadsheet.xlsx"
+     *     wp cadco-import check "https://cadcoltd232.sharepoint.com/:x:/s/..."
+     *     wp cadco-import check
      *
      * @param list<string>          $args
      * @param array<string, string> $assoc
@@ -66,8 +75,9 @@ final class CADCO_Import_CLI
      *
      * ## OPTIONS
      *
-     * <file>
-     * : Path to the product workbook (.xlsx).
+     * [<file>]
+     * : Path to the product workbook (.xlsx), or its sharing link. Omit it to
+     * download the workbook from the link last used.
      *
      * [--approve-renames=<upcs>]
      * : Comma-separated UPCs of the renames to apply, or "all". Renames are
@@ -135,8 +145,9 @@ final class CADCO_Import_CLI
      *
      * ## OPTIONS
      *
-     * <file>
-     * : Path to the product workbook (.xlsx).
+     * [<file>]
+     * : Path to the product workbook (.xlsx), or its sharing link. Omit it to
+     * download the workbook from the link last used.
      *
      * [--refresh]
      * : Download every file again and pick up any CADCO replaced behind the
@@ -187,6 +198,33 @@ final class CADCO_Import_CLI
 
     private function workbook(string $path): string
     {
+        // A link, or nothing: download the workbook. The link is remembered
+        // so the next run (or the import screen) can use it again.
+        if ($path === '' || preg_match('~^https?://~i', $path) === 1) {
+            $link = $path !== '' ? $path : CADCO_Import_Workbook_Link::saved();
+
+            if ($link === '') {
+                WP_CLI::error('Pass the workbook file or its sharing link. No link has been used before, so there is none to reuse.');
+            }
+
+            WP_CLI::log('Downloading the workbook from ' . $link);
+            $got = CADCO_Import_Workbook_Link::download($link);
+
+            if (!$got['ok']) {
+                WP_CLI::error($got['error']);
+            }
+
+            CADCO_Import_Workbook_Link::remember($link);
+
+            // Named .xlsx so the checks below and the run archive treat it
+            // as any other workbook; removed when the command ends.
+            $path = $got['path'] . '.xlsx';
+            rename($got['path'], $path);
+            register_shutdown_function(static fn () => CADCO_Import_Fetcher::discard($path));
+            $this->downloaded[(string) realpath($path)] = $got['name'];
+            WP_CLI::log(sprintf('Downloaded %s (%s).', $got['name'], size_format($got['size'])));
+        }
+
         if ($path === '' || !is_readable($path)) {
             WP_CLI::error('Pass the path of a readable workbook.');
         }
@@ -226,7 +264,7 @@ final class CADCO_Import_CLI
         $archive = CADCO_Import_Archive::create(get_current_user_id());
 
         copy($path, $archive['dir'] . '/workbook.xlsx');
-        CADCO_Import_Archive::write_run($archive, $result, basename($path));
+        CADCO_Import_Archive::write_run($archive, $result, $this->downloaded[(string) realpath($path)] ?? basename($path));
         CADCO_Import_Archive::prune(20);
 
         return $archive;

@@ -857,13 +857,19 @@
 		 * the whole check, and it must not pass in silence.
 		 */
 		var runCheck = function (file) {
+			// A string is the workbook's link: the server downloads it, so
+			// there is no upload to report, only the wait for the download.
+			var isLink = typeof file === 'string';
+
 			setStagePending('read');
-			checkNow.say(format(checkingConfig.i18n.checkUploading, { size: formatBytes(file.size), percent: 0 }));
+			checkNow.say(isLink
+				? checkingConfig.i18n.checkDownloading
+				: format(checkingConfig.i18n.checkUploading, { size: formatBytes(file.size), percent: 0 }));
 
 			var body = new FormData();
 			body.append('action', 'cadco_import_check_read');
 			body.append('_wpnonce', checkingConfig.nonce);
-			body.append('workbook', file);
+			body.append(isLink ? 'workbook_url' : 'workbook', file);
 
 			var failed = function () {
 				setStageError('read');
@@ -875,7 +881,7 @@
 			xhr.open('POST', checkingConfig.ajaxUrl);
 			xhr.withCredentials = true;
 
-			if (xhr.upload) {
+			if (xhr.upload && !isLink) {
 				xhr.upload.addEventListener('progress', function (event) {
 					if (event.lengthComputable) {
 						checkNow.say(format(checkingConfig.i18n.checkUploading, {
@@ -1004,6 +1010,43 @@
 			showFilename();
 			beginCheck();
 		});
+
+		// Check from link: the same staged check, with the server
+		// downloading the workbook instead of the browser uploading it.
+		var urlInput = document.getElementById('cadco-import-url');
+		var urlButton = document.getElementById('cadco-import-url-check');
+
+		if (urlInput && urlButton) {
+			urlButton.addEventListener('click', function (event) {
+				var link = urlInput.value.trim();
+
+				if (!link) {
+					event.preventDefault();
+					urlInput.focus();
+					return;
+				}
+
+				// Without the staged-check config the plain form post handles
+				// it (the server reads workbook_url the same way).
+				if (submitted || !checkingConfig || !checkingPanel || !uploadGrid) {
+					return;
+				}
+
+				event.preventDefault();
+				submitted = true;
+
+				if (fileInfoOut) {
+					fileInfoOut.textContent = checkingConfig.i18n.linkName;
+				}
+
+				resetCheckingPanel();
+				setWizardSubtitle(1, checkingConfig.i18n.linkName);
+				uploadGrid.hidden = true;
+				checkingPanel.hidden = false;
+				checkNow.start();
+				runCheck(link);
+			});
+		}
 	}
 
 	var button = document.getElementById('cadco-import-apply');

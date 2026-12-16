@@ -813,6 +813,21 @@ final class CADCO_Import_Applier
             return (int) $existing[0]->term_id;
         }
 
+        // A category renamed on the site keeps its slug ("Griddle" shown as
+        // "Griddles" is still griddle), so the workbook's name still finds it
+        // and the import neither renames it back nor makes a twin.
+        $by_slug = get_terms([
+            'taxonomy'   => $taxonomy,
+            'slug'       => sanitize_title($name),
+            'parent'     => $parent,
+            'hide_empty' => false,
+            'number'     => 1,
+        ]);
+
+        if (!is_wp_error($by_slug) && $by_slug !== []) {
+            return (int) $by_slug[0]->term_id;
+        }
+
         $created = wp_insert_term($name, $taxonomy, ['parent' => $parent]);
 
         if (is_wp_error($created)) {

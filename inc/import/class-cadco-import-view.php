@@ -616,6 +616,33 @@ final class CADCO_Import_View
                             <?php submit_button(__('Check workbook', 'cadco-theme'), 'primary', 'cadco_import_upload', false); ?>
                         </div>
                     </div>
+
+                    <?php
+                    // The other way in: the workbook's sharing link. CADCO
+                    // updates the master on SharePoint in place, so the link
+                    // is remembered after its first check and offered here
+                    // again; checking the latest version is then one press.
+                    // formnovalidate, because the file input above is
+                    // required and would otherwise block this button.
+                    ?>
+                    <div class="cadco-import-link">
+                        <label for="cadco-import-url"><?php esc_html_e('Or check the workbook from its link', 'cadco-theme'); ?></label>
+                        <div class="cadco-import-link-row">
+                            <input
+                                type="url"
+                                name="workbook_url"
+                                id="cadco-import-url"
+                                class="regular-text"
+                                value="<?php echo esc_attr(CADCO_Import_Workbook_Link::saved()); ?>"
+                                placeholder="https://cadcoltd232.sharepoint.com/:x:/s/…"
+                                autocomplete="off"
+                            >
+                            <button type="submit" name="cadco_import_upload" value="link" class="button button-secondary" id="cadco-import-url-check" formnovalidate>
+                                <?php esc_html_e('Check from link', 'cadco-theme'); ?>
+                            </button>
+                        </div>
+                        <p class="description"><?php esc_html_e('A SharePoint or Dropbox sharing link that anyone with the link can view. The link is kept, so next time you only press the button to check the latest version.', 'cadco-theme'); ?></p>
+                    </div>
                 </form>
             </div>
 

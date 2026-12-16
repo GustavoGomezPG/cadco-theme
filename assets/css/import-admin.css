@@ -1133,6 +1133,33 @@
 	outline-offset: 2px;
 }
 
+.cadco-import .cadco-import-link {
+	margin: 0 14px 14px;
+	padding: 16px 18px;
+	border: 1px solid var(--cadco-neutral-200, #dcdfe3);
+}
+
+.cadco-import .cadco-import-link label {
+	display: block;
+	margin-bottom: 8px;
+	font-weight: 600;
+}
+
+.cadco-import .cadco-import-link-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.cadco-import .cadco-import-link-row input {
+	flex: 1 1 280px;
+	min-width: 0;
+}
+
+.cadco-import .cadco-import-link .description {
+	margin: 8px 0 0;
+}
+
 .cadco-import .cadco-import-dropzone-hint {
 	margin: 16px 0 0;
 	font-size: 12.5px;
