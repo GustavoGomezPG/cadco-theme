@@ -104,7 +104,70 @@
 		el.style.filter = blur > 0 ? 'blur(' + blur + 'px)' : 'none';
 	}
 
+	/* Layout "All cards visible": parallax. The cards rest level; as the
+	   section crosses the viewport alternate cards travel up and down by up to
+	   ROW_PARALLAX px in opposite directions, level again with the row
+	   mid-screen. Nothing overlaps, fades or blurs. Phones (2x2) stay still. */
+	var ROW_PARALLAX = 40;
+	var ROW_STILL = '(max-width: 767px)';
+
+	function setUpRow(track) {
+		var section = track.closest('.cadco-image-carousel');
+		var items = Array.prototype.slice.call(
+			track.querySelectorAll('[data-carousel-item]')
+		);
+
+		if (!section || !items.length || !track.hasAttribute('data-carousel-live')) {
+			return;
+		}
+
+		if (!window.gsap || !window.ScrollTrigger) {
+			return;
+		}
+
+		var directions = items.map(function (el) {
+			return parseFloat(el.getAttribute('data-parallax')) || 0;
+		});
+		var smoothing =
+			(parseFloat(track.getAttribute('data-carousel-smoothing')) || 0) / 10;
+		var progress = { p: 1 };
+
+		function render() {
+			if (window.matchMedia(ROW_STILL).matches) {
+				return;
+			}
+
+			for (var i = 0; i < items.length; i++) {
+				var y = directions[i] * ROW_PARALLAX * progress.p;
+
+				items[i].style.transform = 'translate3d(0px, ' + y.toFixed(2) + 'px, 0)';
+			}
+		}
+
+		window.gsap.registerPlugin(window.ScrollTrigger);
+
+		/* p runs 1 -> -1 while the section crosses the viewport, so it is 0,
+		   the level frame template.php rendered, with the row mid-screen. */
+		window.gsap.fromTo(progress, { p: 1 }, {
+			p: -1,
+			ease: 'none',
+			onUpdate: render,
+			scrollTrigger: {
+				trigger: section,
+				start: 'top bottom',
+				end: 'bottom top',
+				scrub: smoothing > 0 ? smoothing : true,
+				invalidateOnRefresh: true
+			}
+		});
+	}
+
 	function setUp(track) {
+		if (track.getAttribute('data-carousel-layout') === 'row') {
+			setUpRow(track);
+			return;
+		}
+
 		var section = track.closest('.cadco-image-carousel');
 		var items = Array.prototype.slice.call(
 			track.querySelectorAll('[data-carousel-item]')

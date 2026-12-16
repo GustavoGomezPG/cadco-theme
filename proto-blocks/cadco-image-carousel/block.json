@@ -5,7 +5,7 @@
   "title": "Cadco Image Carousel",
   "category": "proto",
   "icon": "images-alt2",
-  "description": "An endlessly repeating diagonal band of photographs that advances as the section passes through the viewport. Images near the centre are sharp and full size; those further out recede, blur and fade.",
+  "description": "Photographs that move as the section passes through the viewport: an endless diagonal band whose outer images recede, blur and fade, or a level row with every image visible, moving up and down in parallax on scroll.",
   "keywords": [
     "carousel",
     "gallery",
@@ -26,6 +26,16 @@
     "template": "template.php",
     "useTailwind": true,
     "controls": {
+      "layout": {
+        "type": "select",
+        "label": "Layout",
+        "default": "band",
+        "options": [
+          { "key": "band", "label": "Band: centre cards sharp, outer cards recede" },
+          { "key": "row", "label": "All cards visible" }
+        ],
+        "help": "Band: the endless diagonal band; outer cards shrink, blur and fade. All cards visible: every image side by side at full size, no overlap, fade or blur, cards level at rest, moving up and down in parallax on scroll. Best with three to five images."
+      },
       "images": {
         "type": "gallery",
         "label": "Images",
@@ -45,6 +55,7 @@
       },
       "travel": {
         "type": "range",
+        "conditions": { "visible": { "layout": "band" } },
         "label": "Images advanced per screen",
         "default": 3,
         "min": 1,
@@ -54,6 +65,7 @@
       },
       "tilt": {
         "type": "range",
+        "conditions": { "visible": { "layout": "band" } },
         "label": "Perspective tilt (degrees)",
         "default": 14,
         "min": 0,
@@ -63,6 +75,7 @@
       },
       "bandHeight": {
         "type": "range",
+        "conditions": { "visible": { "layout": "band" } },
         "label": "Band height (px)",
         "default": 840,
         "min": 400,
@@ -81,6 +94,7 @@
       },
       "smoothing": {
         "type": "range",
+        "conditions": { "visible": { "layout": "band" } },
         "label": "Catch-up (tenths of a second)",
         "default": 10,
         "min": 0,

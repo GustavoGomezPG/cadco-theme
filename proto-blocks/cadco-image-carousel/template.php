@@ -35,6 +35,18 @@
  * @var WP_Block|null $block
  */
 
+/**
+ * Layout. `band` is the original diagonal band. `row` sets every image side by
+ * side at full size, with no overlap, fade or blur: CADCO wanted all four
+ * cards visible at once with only a little movement on scroll (BugHerd #35).
+ * The cards sit level; on a live page view.js moves them up and down in
+ * parallax as the section scrolls (alternate cards in opposite directions),
+ * meeting level with the row mid-screen. The editor and a reduced-motion visit
+ * get the level row, still.
+ */
+$layout = ($attributes['layout'] ?? 'band') === 'row' ? 'row' : 'band';
+$isRow  = $layout === 'row';
+
 $travel    = max(1, min(8, (int) ($attributes['travel'] ?? 3)));
 $tilt      = max(0, min(30, (int) ($attributes['tilt'] ?? 14)));
 $smoothing = max(0, min(25, (int) ($attributes['smoothing'] ?? 10)));
@@ -182,7 +194,11 @@ if (! function_exists('cadco_carousel_static_frame')) {
  * fallback: a still diagonal is not motion, and an author who prefers reduced
  * motion still has to be able to see what they are laying out.
  */
-$editorState = $is_preview ? ' is-enhanced is-editor' : '';
+$editorState = $is_preview && ! $isRow ? ' is-enhanced is-editor' : '';
+
+if ($isRow) {
+    $editorState .= ' is-row';
+}
 
 $wrapper = get_block_wrapper_attributes([
     'class' => 'cadco-image-carousel relative w-full overflow-hidden' . $editorState,
@@ -210,8 +226,9 @@ $reveal = $is_preview ? '' : 'data-proto-animate="manual" data-cadco-reveal-grou
                  acts on vertical ones. */ ?>
         <ul class="cadco-image-carousel__track flex list-none items-center gap-[13px] overflow-x-auto p-0"
             data-cadco-reveal="fade"
-            style="<?php echo esc_attr($bandStyle); ?>"
+            style="<?php echo esc_attr($isRow ? 'grid-template-columns:repeat(' . $count . ', minmax(0, 1fr))' : $bandStyle); ?>"
             data-carousel-track
+            data-carousel-layout="<?php echo esc_attr($layout); ?>"
             <?php /* Only a live page scrubs. The canvas gets the same band,
                      frozen at the first frame and still clickable -- a
                      carousel that animates while you are editing it is no
@@ -225,11 +242,26 @@ $reveal = $is_preview ? '' : 'data-proto-animate="manual" data-cadco-reveal-grou
             aria-label="<?php esc_attr_e('Photographs of Cadco equipment in use', 'cadco-theme'); ?>">
 
             <?php foreach ($images as $i => $img) : ?>
-                <?php $frame = cadco_carousel_static_frame((int) $i, $count, $tilt); ?>
+                <?php
+                if ($isRow) {
+                    // Level at rest; view.js adds the parallax.
+                    $itemStyle = 'transform:translate3d(0px, 0px, 0)';
+                } else {
+                    $frame     = cadco_carousel_static_frame((int) $i, $count, $tilt);
+                    $itemStyle = sprintf(
+                        'transform:%s;opacity:%s;filter:%s;visibility:%s',
+                        $frame['transform'],
+                        $frame['opacity'],
+                        $frame['filter'],
+                        $frame['visibility']
+                    );
+                }
+                ?>
                 <li class="cadco-image-carousel__item m-0 shrink-0"
                     data-carousel-item
                     data-index="<?php echo (int) $i; ?>"
-                    style="transform:<?php echo esc_attr($frame['transform']); ?>;opacity:<?php echo esc_attr($frame['opacity']); ?>;filter:<?php echo esc_attr($frame['filter']); ?>;visibility:<?php echo esc_attr($frame['visibility']); ?>">
+                    <?php if ($isRow) : ?>data-parallax="<?php echo $i % 2 ? '1' : '-1'; ?>"<?php endif; ?>
+                    style="<?php echo esc_attr($itemStyle); ?>">
 
                     <?php $hasCaption = $img['captionTitle'] !== '' || $img['captionSubtitle'] !== ''; ?>
                     <figure class="relative m-0 h-full w-full<?php echo $hasCaption ? ' cadco-image-carousel__figure--captioned' : ''; ?>">

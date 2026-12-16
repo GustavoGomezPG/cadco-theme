@@ -135,7 +135,7 @@
 	height: auto !important;
 }
 
-.cadco-image-carousel:not(.is-enhanced) .cadco-image-carousel__item {
+.cadco-image-carousel:not(.is-enhanced):not(.is-row) .cadco-image-carousel__item {
 	transform: none !important;
 	opacity: 1 !important;
 	filter: none !important;
@@ -223,4 +223,58 @@
 
 .cadco-image-carousel__caption span {
 	font-weight: 400;
+}
+
+/* ---------------------------------------------------------------------------
+   Layout "All cards visible" (`is-row`)
+
+   Every image side by side at full size: no overlap, fade, blur or tilt.
+   template.php sets the column count inline (one per image); the cards rest
+   level and view.js moves them up and down in parallax as the section
+   scrolls. Up to 767px the cards sit two by two, still: four across a phone
+   would be thumbnails.
+   --------------------------------------------------------------------------- */
+.cadco-image-carousel.is-row .cadco-image-carousel__track {
+	display: grid;
+	gap: 20px;
+	align-items: center;
+	max-width: 1440px;
+	height: auto;
+	margin-inline: auto;
+	padding-inline: 40px;
+
+	/* Room for the parallax above and below the row. */
+	padding-block: 56px;
+	overflow: visible;
+	scroll-snap-type: none;
+}
+
+.cadco-image-carousel.is-row .cadco-image-carousel__item {
+	width: auto;
+	height: auto;
+	aspect-ratio: 443 / 413;
+	scroll-snap-align: none;
+	will-change: transform;
+}
+
+.cadco-image-carousel.is-row .cadco-image-carousel__item figure {
+	container-type: inline-size;
+}
+
+/* Caption sized from the card's own width (it varies with the screen here). */
+.cadco-image-carousel.is-row .cadco-image-carousel__caption {
+	--cap-unit: calc(100cqw / 443);
+}
+
+@media (max-width: 767px) {
+	.cadco-image-carousel.is-row .cadco-image-carousel__track {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+		gap: 12px;
+		padding-inline: 16px;
+		padding-block: 0;
+	}
+
+	.cadco-image-carousel.is-row .cadco-image-carousel__item {
+		transform: none !important;
+	}
 }
