@@ -92,9 +92,30 @@ $productsOnly = 'products' === $show;
 $resourcesOnly = 'resources' === $show;
 $pagesOnly    = 'pages' === $show;
 
-$productQ  = post_type_exists('product')
-    ? $search(['product'], $productsOnly ? $productsPerPage : $productPreview, $productsOnly ? $paged : 1)
-    : null;
+/* Products are ranked by inc/cadco-search.php (model number first, then name,
+   category and description), not by WordPress's plain text match, which never
+   looks at the model number. The query only loads the page of ids asked for;
+   found_posts is set to the whole match so the chips keep real totals. */
+$productQ = null;
+
+if ($term !== '' && post_type_exists('product') && function_exists('cadco_search_product_ids')) {
+    $productIds = cadco_search_product_ids($term);
+    $productPer = $productsOnly ? $productsPerPage : $productPreview;
+    $productPg  = $productsOnly ? $paged : 1;
+    $pageIds    = array_slice($productIds, ($productPg - 1) * $productPer, $productPer);
+
+    $productQ = new WP_Query([
+        'post_type'           => 'product',
+        'post_status'         => 'publish',
+        'post__in'            => $pageIds ?: [0],
+        'orderby'             => 'post__in',
+        'posts_per_page'      => max(1, count($pageIds)),
+        'ignore_sticky_posts' => true,
+        'no_found_rows'       => true,
+    ]);
+    $productQ->found_posts   = count($productIds);
+    $productQ->max_num_pages = (int) max(1, ceil(count($productIds) / $productPer));
+}
 $resourceQ = post_type_exists('resource')
     ? $search(['resource'], $resourcesOnly ? $productsPerPage : $resourcePreview, $resourcesOnly ? $paged : 1)
     : null;
