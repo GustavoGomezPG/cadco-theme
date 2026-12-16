@@ -346,7 +346,7 @@ function cadco_card_image_render(string $path, array $framing): ?\Imagick
 {
     $image = cadco_card_image_load($path);
     $white = $framing['background'] === ''
-        ? cadco_card_image_border_white($image) > 0.85
+        ? cadco_card_image_is_white($image)
         : $framing['background'] === 'white';
 
     /* Automatic on a photo with a real background: no card size. Trimming
@@ -393,7 +393,8 @@ function cadco_card_image_analysis(int $attachment_id): ?array
         return null;
     }
 
-    $key    = wp_basename($source) . ':' . (string) filemtime($source);
+    // v2: white-or-photo detection changed (three white sides count as white).
+    $key    = wp_basename($source) . ':' . (string) filemtime($source) . ':v2';
     $cached = get_post_meta($attachment_id, '_cadco_card_analysis', true);
 
     if (!is_array($cached) || ($cached['key'] ?? '') !== $key) {
@@ -401,7 +402,7 @@ function cadco_card_image_analysis(int $attachment_id): ?array
             $image = cadco_card_image_load($source);
             $w     = $image->getImageWidth();
             $h     = $image->getImageHeight();
-            $white = cadco_card_image_border_white($image) > 0.85;
+            $white = cadco_card_image_is_white($image);
 
             // The same trim the card uses, read back as a box in source pixels.
             $probe = clone $image;
@@ -470,34 +471,67 @@ function cadco_card_image_load(string $path): \Imagick
 }
 
 /**
+ * Whether an image is a cut-out on white (trim and pad it) rather than a
+ * photo with a real background (leave it whole).
+ *
+ * Most cut-outs have white all round. A tight crop has the product touching
+ * one edge -- the oven's feet on the bottom (the Dec 2026 Bakerlux Pro PNGs),
+ * a station's top -- with the other three edges still white, so a single
+ * share for the whole border fell under the threshold and they were left
+ * unframed, edge to edge on the card. So: white all round, or three of the
+ * four sides white. A photo with a real background (a cart in a kitchen, a
+ * grey sweep) has at most two white sides; the catalogue's ten such photos
+ * have 0-2.
+ */
+function cadco_card_image_is_white(\Imagick $image): bool
+{
+    $sides = cadco_card_image_side_white($image);
+
+    if (array_sum($sides) / 4 > 0.85) {
+        return true;
+    }
+
+    return count(array_filter($sides, static fn (float $s): bool => $s >= 0.85)) >= 3;
+}
+
+/**
  * The share of an image's edge that is near-white, 0 to 1.
+ */
+function cadco_card_image_border_white(\Imagick $image): float
+{
+    return array_sum(cadco_card_image_side_white($image)) / 4;
+}
+
+/**
+ * The share of each side of an image that is near-white, 0 to 1:
+ * [top, bottom, left, right].
  *
  * Measured on a 100 x 100 thumbnail so that one stray pixel, or the JPEG
  * noise at an edge, does not decide it. "Near-white" is every channel above
  * 232 of 255: a cut-out's white, but not a pale grey studio sweep.
+ *
+ * @return array{0: float, 1: float, 2: float, 3: float}
  */
-function cadco_card_image_border_white(\Imagick $image): float
+function cadco_card_image_side_white(\Imagick $image): array
 {
     $thumb = clone $image;
     $thumb->resizeImage(100, 100, \Imagick::FILTER_BOX, 1);
 
-    $total = 0;
-    $white = 0;
+    $white = [0, 0, 0, 0];
 
     for ($i = 0; $i < 100; $i++) {
-        foreach ([[$i, 0], [$i, 99], [0, $i], [99, $i]] as [$x, $y]) {
+        foreach ([[$i, 0, 0], [$i, 99, 1], [0, $i, 2], [99, $i, 3]] as [$x, $y, $side]) {
             $c = $thumb->getImagePixelColor($x, $y)->getColor();
-            $total++;
 
             if (min($c['r'], $c['g'], $c['b']) > 232) {
-                $white++;
+                $white[$side]++;
             }
         }
     }
 
     $thumb->clear();
 
-    return $white / $total;
+    return [$white[0] / 100, $white[1] / 100, $white[2] / 100, $white[3] / 100];
 }
 
 /**
