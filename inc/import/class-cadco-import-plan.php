@@ -34,6 +34,16 @@ final class CADCO_Import_Plan
     /** @var list<string> */
     private array $skips = [];
 
+    /**
+     * Rows held back as incomplete (CADCO_Import_Validator::hold_incomplete()).
+     * post_id is the product the row describes, or 0 when it is not on the
+     * site yet. Nothing is written for them -- they are listed so the
+     * operator can see what did not go in and why.
+     *
+     * @var list<array{sku:string,post_id:int}>
+     */
+    private array $helds = [];
+
     public function add_create(array $row): void
     {
         $this->creates[] = ['row' => $row];
@@ -91,6 +101,19 @@ final class CADCO_Import_Plan
     public function add_skip(string $sku): void
     {
         $this->skips[] = $sku;
+    }
+
+    public function add_held(string $sku, int $post_id): void
+    {
+        $this->helds[] = ['sku' => $sku, 'post_id' => $post_id];
+    }
+
+    /**
+     * @return list<array{sku:string,post_id:int}>
+     */
+    public function helds(): array
+    {
+        return $this->helds;
     }
 
     /**
@@ -152,7 +175,7 @@ final class CADCO_Import_Plan
     }
 
     /**
-     * @return array{create:int,update:int,rename:int,trash:int,untrash:int,skip:int}
+     * @return array{create:int,update:int,rename:int,trash:int,untrash:int,skip:int,held:int}
      */
     public function counts(): array
     {
@@ -163,6 +186,7 @@ final class CADCO_Import_Plan
             'trash'   => count($this->trashes),
             'untrash' => count($this->untrashes),
             'skip'    => count($this->skips),
+            'held'    => count($this->helds),
         ];
     }
 

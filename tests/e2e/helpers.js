@@ -328,7 +328,7 @@ function seedAgedRuns(count) {
 				'passed'        => true,
 				'rows'          => 1,
 				'issues'        => 0,
-				'counts'        => ['create' => 0, 'update' => 0, 'rename' => 0, 'trash' => 0, 'untrash' => 0, 'skip' => 1],
+				'counts'        => ['create' => 0, 'update' => 0, 'rename' => 0, 'trash' => 0, 'untrash' => 0, 'skip' => 1, 'held' => 0],
 				'applied'       => true,
 				'restored_from' => null,
 			]));

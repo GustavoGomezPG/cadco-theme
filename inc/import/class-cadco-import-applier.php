@@ -399,7 +399,7 @@ final class CADCO_Import_Applier
             return self::build_queue($plan);
         }
 
-        $media = CADCO_Import_Media_Plan::build($rows);
+        $media = CADCO_Import_Media_Plan::build($rows)->holding(array_column($plan->helds(), 'sku'));
 
         return array_merge(
             self::build_queue($plan),

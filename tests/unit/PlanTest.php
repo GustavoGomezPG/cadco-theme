@@ -33,7 +33,7 @@ final class PlanTest extends TestCase
         $plan->add_skip('UNCHANGED-1');
 
         self::assertSame(
-            ['create' => 1, 'update' => 1, 'rename' => 1, 'trash' => 1, 'untrash' => 0, 'skip' => 1],
+            ['create' => 1, 'update' => 1, 'rename' => 1, 'trash' => 1, 'untrash' => 0, 'skip' => 1, 'held' => 0],
             $plan->counts()
         );
         // Skips are not writes — an unchanged row costs nothing.

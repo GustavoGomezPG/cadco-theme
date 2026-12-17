@@ -25,7 +25,7 @@ final class CADCO_Import_Planner
      *        import — see the trashed-lookup block below for why that must
      *        stay opt-in.
      */
-    public static function plan(array $rows, array $current, array $trashed = []): CADCO_Import_Plan
+    public static function plan(array $rows, array $current, array $trashed = [], array $held = []): CADCO_Import_Plan
     {
         $plan     = new CADCO_Import_Plan();
         $by_sku   = [];
@@ -86,6 +86,23 @@ final class CADCO_Import_Planner
             }
 
             $unseen[(int) $product['post_id']] = $product;
+        }
+
+        // Held rows (incomplete, see CADCO_Import_Validator::hold_incomplete())
+        // are written to nobody. A product one of them describes is still in
+        // the sheet, though, so it must not fall into $unseen and be trashed.
+        // Matched the same way as an ordinary row: model number, then a
+        // unique UPC.
+        foreach ($held as $row) {
+            $sku   = trim((string) ($row['Model #'] ?? ''));
+            $upc   = trim((string) ($row['UPC#'] ?? ''));
+            $match = $by_sku[$sku] ?? (($upc !== '' && ($by_upc[$upc] ?? null) !== null) ? $by_upc[$upc] : null);
+
+            if ($match !== null) {
+                unset($unseen[(int) $match['post_id']]);
+            }
+
+            $plan->add_held($sku, $match !== null ? (int) $match['post_id'] : 0);
         }
 
         foreach ($rows as $row) {

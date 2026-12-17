@@ -769,16 +769,25 @@ own — it only corroborates a row whose `Model #` doesn't match anything, so a
 row can be recognised as a *rename* of an existing product rather than a new
 one.
 
-### Validation is all-or-nothing
+### Validation: blocking issues and held rows
 
-Every row is checked against three tiers, and **any issue in any tier blocks
-the entire import** — nothing is written until the whole workbook passes:
+Every row is checked against three tiers. **A Tier A or B issue blocks the
+entire import** — nothing is written until the workbook is fixed. A **Tier C**
+issue (a blank cell) is local to its row, so that row is **held back** instead
+and the rest of the workbook imports:
 
 | Tier | Checks | Example |
 |---|---|---|
 | A — Identity | `Model #` and `UPC#` are present, well-formed and unique; `Parent Product` names a model that exists in the workbook | A duplicated `Model #`, a UPC not in `NNNNNN-NNNNN-N` format |
 | B — Consistency | The same real-world value isn't spelled several different ways across rows | `MET (=UL & CSA)` vs `MET (= UL & CSA)`, `Grey` vs `Gray` |
 | C — Completeness | Required columns are filled in | A blank `Product Name` |
+
+A held row is neither created nor updated. If it describes a product already
+on the site, that product is left exactly as it is: it is not trashed for
+being "missing", and its documents keep their links. Held rows are listed on
+the Review screen and by `wp cadco-import check|run`, and stay in the
+report CSV so the sheet still gets fixed at source. While any Tier A or B
+issue is present nothing is held, so the report lists every problem together.
 
 `Model #` also carries its own character rule under Tier A: only letters,
 digits, spaces and `. ( ) + - /` are allowed. This exists because `Model #`

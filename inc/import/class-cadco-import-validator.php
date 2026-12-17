@@ -3,9 +3,12 @@
 /**
  * Decides whether the workbook may be imported at all.
  *
- * All three tiers block. That is a deliberate choice by the site owner: the
- * catalogue is only as trustworthy as the sheet behind it, so the sheet is
- * cleaned at source rather than patched on the way in.
+ * Tier A and B block the whole workbook. That is a deliberate choice by the
+ * site owner: the catalogue is only as trustworthy as the sheet behind it, so
+ * the sheet is cleaned at source rather than patched on the way in. Tier C
+ * (a blank cell) is local to its row, so the row is held back instead and the
+ * rest imports -- see hold_incomplete(). It is still reported, so the sheet
+ * still gets fixed.
  *
  * The consequence is that this class produces the run's entire output most of
  * the time. Every issue therefore carries a location and a concrete fix — a
@@ -47,6 +50,60 @@ final class CADCO_Import_Validator
      * Identity. Without a unique, well-formed key per product the planner
      * cannot tell an update from a new product.
      */
+    /**
+     * Set aside the rows whose only problems are blank cells, so the rest of
+     * the workbook can import.
+     *
+     * Only Tier C: a blank is local to its row, so holding the row back
+     * leaves every other row exactly as trustworthy as before. Tier A and B
+     * problems (duplicate identifiers, one value spelt two ways) are about
+     * the sheet as a whole and still block it -- and while they do, nothing
+     * is held, so the report still lists every problem together.
+     *
+     * A held row is not imported at all: not created, and not updated. The
+     * planner is told about it separately so a product it already describes
+     * is not mistaken for one that left the sheet and trashed.
+     *
+     * @param list<array<string, mixed>> $rows
+     * @return array{rows:list<array<string, mixed>>,held:list<array<string, mixed>>}
+     */
+    public static function hold_incomplete(array $rows, CADCO_Import_Report $report): array
+    {
+        $by_tier = $report->by_tier();
+
+        if (isset($by_tier['A']) || isset($by_tier['B']) || !isset($by_tier['C'])) {
+            return ['rows' => $rows, 'held' => []];
+        }
+
+        $at = static fn (string $sheet, ?int $row): string => $sheet . "\0" . (string) $row;
+
+        $incomplete = [];
+
+        foreach ($by_tier['C'] as $issue) {
+            // An issue with no row cannot be settled by setting a row aside.
+            if ($issue->row === null) {
+                return ['rows' => $rows, 'held' => []];
+            }
+
+            $incomplete[$at($issue->sheet, $issue->row)] = true;
+        }
+
+        $keep = [];
+        $held = [];
+
+        foreach ($rows as $row) {
+            if (isset($incomplete[$at(self::sheet($row), self::row_no($row))])) {
+                $held[] = $row;
+            } else {
+                $keep[] = $row;
+            }
+        }
+
+        $report->hold($by_tier['C']);
+
+        return ['rows' => $keep, 'held' => $held];
+    }
+
     private static function tier_a(array $rows, CADCO_Import_Report $report): void
     {
         $models = [];

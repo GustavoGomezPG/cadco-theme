@@ -454,6 +454,16 @@
 	background: rgba(178, 104, 0, .07);
 }
 
+.cadco-import .cadco-import-held {
+	margin: 8px 0 10px 20px;
+	list-style: disc;
+	font-size: 14px;
+}
+
+.cadco-import .cadco-import-held li {
+	margin: 0 0 4px;
+}
+
 /* ==========================================================================
    Stage bar CTA
 

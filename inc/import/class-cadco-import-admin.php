@@ -199,15 +199,17 @@ final class CADCO_Import_Admin
         $read       = CADCO_Import_Reader::read($path);
         $normalised = CADCO_Import_Normaliser::normalise($read['rows']);
         $report     = CADCO_Import_Validator::validate($normalised['rows'], $read['errors']);
+        $split      = CADCO_Import_Validator::hold_incomplete($normalised['rows'], $report);
 
         $plan = $report->passed()
-            ? CADCO_Import_Planner::plan($normalised['rows'], CADCO_Import_Repository::current_products(), $trashed)
+            ? CADCO_Import_Planner::plan($split['rows'], CADCO_Import_Repository::current_products(), $trashed, $split['held'])
             : null;
 
         return [
             'report'  => $report,
             'plan'    => $plan,
-            'rows'    => $normalised['rows'],
+            'rows'    => $split['rows'],
+            'held'    => $split['held'],
             'changes' => $normalised['changes'],
             'library' => $read['library'] ?? [],
         ];
@@ -560,7 +562,10 @@ final class CADCO_Import_Admin
         }
 
         $report           = CADCO_Import_Validator::validate($state['rows'], $state['errors']);
+        $split            = CADCO_Import_Validator::hold_incomplete($state['rows'], $report);
         $state['report']  = $report;
+        $state['rows']    = $split['rows'];
+        $state['held']    = $split['held'];
         self::write_check_state($dir, $state);
 
         // A failing workbook has nothing left to compute — ajax_check_plan()
@@ -574,6 +579,7 @@ final class CADCO_Import_Admin
         wp_send_json_success([
             'checked' => count($state['rows']),
             'issues'  => $report->count(),
+            'held'    => count($split['held']),
             'by_tier' => $report->tier_counts_padded(),
         ]);
     }
@@ -613,7 +619,7 @@ final class CADCO_Import_Admin
         // that asymmetry exists. The staged flow only ever drives an
         // ordinary upload; restore keeps its own separate,
         // already-synchronous path (handle_restore()).
-        $plan          = CADCO_Import_Planner::plan($state['rows'], CADCO_Import_Repository::current_products(), []);
+        $plan          = CADCO_Import_Planner::plan($state['rows'], CADCO_Import_Repository::current_products(), [], $state['held'] ?? []);
         $state['plan'] = $plan;
         self::write_check_state($dir, $state);
 
@@ -1195,7 +1201,11 @@ final class CADCO_Import_Admin
             return;
         }
 
-        CADCO_Import_View::notice('success', __('The workbook is clean. Review the plan below before applying it.', 'cadco-theme'));
+        if ($report->held() === []) {
+            CADCO_Import_View::notice('success', __('The workbook is clean. Review the plan below before applying it.', 'cadco-theme'));
+        } else {
+            CADCO_Import_View::held($report);
+        }
 
         // Everything the review screen needs beyond the plan itself (design
         // spec §6) is gathered here, in the controller, rather than in the
@@ -1215,7 +1225,7 @@ final class CADCO_Import_Admin
         // What the media stage will do: downloads still to make, resources
         // to create or retire, and the links that cannot be used. Planned
         // from every row, as the apply step plans it.
-        $media_plan = CADCO_Import_Media_Plan::build($result['rows']);
+        $media_plan = CADCO_Import_Media_Plan::build($result['rows'])->holding(array_column($result['plan']->helds(), 'sku'));
         $media      = [
             'plan'    => $media_plan,
             'preview' => CADCO_Import_Media_Applier::preview($media_plan),

@@ -46,6 +46,16 @@ final class CADCO_Import_Media_Plan
     /** @var list<CADCO_Import_Issue> */
     private array $notices = [];
 
+    /**
+     * Model numbers of rows held back as incomplete. Their media is not
+     * planned (the rows are not in $rows), and the documents the site
+     * already holds for them must survive the cleanup that trashes
+     * resources the workbook no longer cites.
+     *
+     * @var list<string>
+     */
+    private array $held = [];
+
     private string $tenant = '';
 
     /**
@@ -275,6 +285,27 @@ final class CADCO_Import_Media_Plan
             $message,
             $fix
         );
+    }
+
+    /**
+     * @param list<string> $models
+     */
+    public function holding(array $models): self
+    {
+        $this->held = array_values(array_unique(array_filter(
+            array_map(static fn ($m): string => trim((string) $m), $models),
+            static fn (string $m): bool => $m !== ''
+        )));
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function held(): array
+    {
+        return $this->held;
     }
 
     public function tenant(): string

@@ -63,8 +63,9 @@ final class CADCO_Import_CLI
         }
 
         $this->print_plan($result['plan']);
+        $this->print_held($result['report']);
 
-        $media = CADCO_Import_Media_Plan::build($result['rows']);
+        $media = CADCO_Import_Media_Plan::build($result['rows'])->holding(array_column($result['held'], 'Model #'));
         $this->print_media($media, CADCO_Import_Media_Applier::preview($media), isset($assoc['notices']));
 
         WP_CLI::success('The workbook is valid. Nothing was written.');
@@ -109,9 +110,10 @@ final class CADCO_Import_CLI
         $plan = $result['plan'];
         $this->approve($plan, (string) ($assoc['approve-renames'] ?? ''));
         $this->print_plan($plan);
+        $this->print_held($result['report']);
 
         $skip_media = isset($assoc['skip-media']) || !CADCO_Import_Applier::media_enabled();
-        $media      = CADCO_Import_Media_Plan::build($result['rows']);
+        $media      = CADCO_Import_Media_Plan::build($result['rows'])->holding(array_column($result['held'], 'Model #'));
 
         if (!$skip_media) {
             $this->print_media($media, CADCO_Import_Media_Applier::preview($media), false);
@@ -165,7 +167,9 @@ final class CADCO_Import_CLI
             WP_CLI::error('The workbook does not validate.');
         }
 
-        $media = CADCO_Import_Media_Plan::build($result['rows']);
+        $this->print_held($result['report']);
+
+        $media = CADCO_Import_Media_Plan::build($result['rows'])->holding(array_column($result['held'], 'Model #'));
         $this->print_media($media, CADCO_Import_Media_Applier::preview($media), false);
 
         // The MEDIA RESOURCES list is media too: its downloads are retried here.
@@ -176,7 +180,7 @@ final class CADCO_Import_CLI
     }
 
     /**
-     * @return array{report:CADCO_Import_Report,plan:?CADCO_Import_Plan,rows:array,changes:array}
+     * @return array{report:CADCO_Import_Report,plan:?CADCO_Import_Plan,rows:array,held:array,changes:array}
      */
     private function pipeline(string $path): array
     {
@@ -184,13 +188,15 @@ final class CADCO_Import_CLI
         $read       = CADCO_Import_Reader::read($path);
         $normalised = CADCO_Import_Normaliser::normalise($read['rows']);
         $report     = CADCO_Import_Validator::validate($normalised['rows'], $read['errors']);
+        $split      = CADCO_Import_Validator::hold_incomplete($normalised['rows'], $report);
 
         return [
             'report'  => $report,
             'plan'    => $report->passed()
-                ? CADCO_Import_Planner::plan($normalised['rows'], CADCO_Import_Repository::current_products())
+                ? CADCO_Import_Planner::plan($split['rows'], CADCO_Import_Repository::current_products(), [], $split['held'])
                 : null,
-            'rows'    => $normalised['rows'],
+            'rows'    => $split['rows'],
+            'held'    => $split['held'],
             'changes' => $normalised['changes'],
             'library' => $read['library'] ?? [],
         ];
@@ -336,6 +342,29 @@ final class CADCO_Import_CLI
         }
     }
 
+    /**
+     * Rows set aside as incomplete: named, with what is missing, so the
+     * sheet can still be fixed at source. Nothing is written for them.
+     */
+    private function print_held(CADCO_Import_Report $report): void
+    {
+        $rows = [];
+
+        foreach ($report->held() as $issue) {
+            $rows[$issue->sheet . ' row ' . ($issue->row ?? '-')][] = $issue->column;
+        }
+
+        if ($rows === []) {
+            return;
+        }
+
+        WP_CLI::warning(sprintf('%d row(s) held back as incomplete and not imported (a product already on the site is left as it is):', count($rows)));
+
+        foreach ($rows as $where => $columns) {
+            WP_CLI::log(sprintf('  %s: %s blank', $where, implode(', ', array_unique($columns))));
+        }
+    }
+
     private function print_plan(?CADCO_Import_Plan $plan): void
     {
         if ($plan === null) {
@@ -344,13 +373,14 @@ final class CADCO_Import_CLI
 
         $c = $plan->counts();
         WP_CLI::log(sprintf(
-            'Products: %d to create, %d to update, %d to rename, %d to trash, %d to restore, %d unchanged.',
+            'Products: %d to create, %d to update, %d to rename, %d to trash, %d to restore, %d unchanged, %d held back.',
             $c['create'],
             $c['update'],
             $c['rename'],
             $c['trash'],
             $c['untrash'],
-            $c['skip']
+            $c['skip'],
+            $c['held']
         ));
     }
 

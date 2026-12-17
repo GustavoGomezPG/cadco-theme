@@ -4,8 +4,9 @@
  * The result of validating a workbook.
  *
  * The report is the primary deliverable of this system, not a side effect.
- * Because validation is all-or-nothing, a failing report is the entire output
- * of a run — so it has to be legible enough to hand to CADCO as-is.
+ * A blocking issue stops the whole run, so a failing report is often the
+ * entire output of a run — it has to be legible enough to hand to CADCO
+ * as-is. Rows held back as incomplete keep their issues here too (held()).
  */
 
 declare(strict_types=1);
@@ -16,6 +17,16 @@ final class CADCO_Import_Report
 
     /** @var list<CADCO_Import_Issue> */
     private array $issues = [];
+
+    /**
+     * Completeness issues whose rows were held back rather than allowed to
+     * block the workbook (CADCO_Import_Validator::hold_incomplete()). They
+     * no longer count against passed(), but they are still CADCO's to fix,
+     * so they stay in the CSV worklist.
+     *
+     * @var list<CADCO_Import_Issue>
+     */
+    private array $held = [];
 
     public function add(CADCO_Import_Issue $issue): void
     {
@@ -33,7 +44,33 @@ final class CADCO_Import_Report
     }
 
     /**
-     * Any issue at all blocks the import. There is no severity threshold.
+     * Move these issues out of the blocking list: their rows are held back.
+     *
+     * @param list<CADCO_Import_Issue> $issues
+     */
+    public function hold(array $issues): void
+    {
+        foreach ($issues as $issue) {
+            $at = array_search($issue, $this->issues, true);
+
+            if ($at !== false) {
+                array_splice($this->issues, (int) $at, 1);
+                $this->held[] = $issue;
+            }
+        }
+    }
+
+    /**
+     * @return list<CADCO_Import_Issue>
+     */
+    public function held(): array
+    {
+        return $this->held;
+    }
+
+    /**
+     * Any blocking issue stops the import. There is no severity threshold;
+     * held rows (see hold()) are set aside instead of counted here.
      */
     public function passed(): bool
     {
@@ -119,14 +156,19 @@ final class CADCO_Import_Report
             ['Tier', 'Sheet', 'Row', 'Column', 'Found', 'Problem', 'How to fix']
         ), ',', '"', '');
 
-        foreach ($this->issues as $issue) {
+        $held = array_map(
+            static fn (CADCO_Import_Issue $i): array => [$i, ' This row was held back and not imported.'],
+            $this->held
+        );
+
+        foreach (array_merge(array_map(static fn (CADCO_Import_Issue $i): array => [$i, ''], $this->issues), $held) as [$issue, $note]) {
             fputcsv($handle, array_map([self::class, 'csv_safe'], [
                 $issue->tier,
                 $issue->sheet,
                 $issue->row === null ? '' : (string) $issue->row,
                 $issue->column,
                 $issue->found,
-                $issue->message,
+                $issue->message . $note,
                 $issue->fix,
             ]), ',', '"', '');
         }

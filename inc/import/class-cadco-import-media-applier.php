@@ -124,10 +124,10 @@ final class CADCO_Import_Media_Applier
         $entries = self::resource_entries($plan);
 
         foreach (array_chunk(array_keys($entries), self::RESOURCE_CHUNK) as $chunk) {
-            $jobs[] = ['op' => 'media-resources', 'entries' => $entries, 'only' => $chunk];
+            $jobs[] = ['op' => 'media-resources', 'entries' => $entries, 'only' => $chunk, 'held' => $plan->held()];
         }
 
-        $jobs[] = ['op' => 'media-cleanup', 'entries' => $entries];
+        $jobs[] = ['op' => 'media-cleanup', 'entries' => $entries, 'held' => $plan->held()];
 
         return $jobs;
     }
@@ -819,7 +819,7 @@ final class CADCO_Import_Media_Applier
 
             $done[$identity] = true;
 
-            $outcome = self::upsert_resource($identity, $groups[$identity], false);
+            $outcome = self::upsert_resource($identity, $groups[$identity], false, self::held_product_ids((array) ($job['held'] ?? [])));
 
             if (str_starts_with($outcome, 'failed:')) {
                 $failed[] = substr($outcome, 7);
@@ -900,10 +900,15 @@ final class CADCO_Import_Media_Applier
     /**
      * Create or bring up to date the resource for one identity.
      *
+     * $held is the product IDs of rows held back as incomplete. Those rows are
+     * not in this run, so they cite nothing; a document they share with rows
+     * that are in it keeps its link to them rather than losing it.
+     *
      * @param array{role:string,kind:string,attachment:int,url:string,video:array|null,models:list<string>} $group
+     * @param array<int, true> $held
      * @return string 'created' | 'updated' | 'unchanged' | 'failed:<why>'
      */
-    public static function upsert_resource(string $identity, array $group, bool $dry): string
+    public static function upsert_resource(string $identity, array $group, bool $dry, array $held = []): string
     {
         $product_ids = [];
 
@@ -916,6 +921,14 @@ final class CADCO_Import_Media_Applier
         }
 
         $existing = self::resource_by_identity($identity);
+
+        if ($existing !== null && $held !== [] && $product_ids !== []) {
+            foreach (self::held_products_served((int) $existing->ID, $held) as $id) {
+                if (!in_array($id, $product_ids, true)) {
+                    $product_ids[] = $id;
+                }
+            }
+        }
 
         if ($product_ids === []) {
             // On Review, before the product stage has run, a resource cited
@@ -1380,10 +1393,12 @@ final class CADCO_Import_Media_Applier
         $wanted  = array_flip(array_keys(self::group_resources((array) $job['entries'])));
         $trashed = [];
 
+        $held    = self::held_product_ids((array) ($job['held'] ?? []));
+
         foreach (self::importer_resources() as $resource) {
             $identity = (string) get_post_meta($resource->ID, self::RESOURCE_META, true);
 
-            if (isset($wanted[$identity]) || $resource->post_status === 'trash') {
+            if (isset($wanted[$identity]) || $resource->post_status === 'trash' || self::serves_held($resource->ID, $held)) {
                 continue;
             }
 
@@ -1397,6 +1412,71 @@ final class CADCO_Import_Media_Applier
             : sprintf('Resources no longer cited, moved to the trash (%d): %s', count($trashed), implode(', ', $trashed));
 
         return $terms > 0 ? $line . sprintf('; %d unused product tag(s) removed from the resource library', $terms) : $line;
+    }
+
+    /**
+     * Product IDs of the held rows' products that are on the site.
+     *
+     * @param list<string> $models
+     * @return array<int, true>
+     */
+    private static function held_product_ids(array $models): array
+    {
+        $ids = [];
+
+        foreach ($models as $model) {
+            $id = function_exists('wc_get_product_id_by_sku') ? (int) wc_get_product_id_by_sku((string) $model) : 0;
+
+            if ($id > 0) {
+                $ids[$id] = true;
+            }
+        }
+
+        return $ids;
+    }
+
+    /**
+     * Whether a resource belongs to a product whose row was held back. A
+     * held row is not in this run's plan, so its documents are not "cited";
+     * they are kept anyway, because the product is still in the sheet and
+     * still on the site, just not updated this time.
+     *
+     * @param array<int, true> $held product IDs
+     */
+    private static function serves_held(int $resource_id, array $held): bool
+    {
+        return self::held_products_served($resource_id, $held) !== [];
+    }
+
+    /**
+     * The held products a resource is linked to now.
+     *
+     * @param array<int, true> $held product IDs
+     * @return list<int>
+     */
+    private static function held_products_served(int $resource_id, array $held): array
+    {
+        if ($held === []) {
+            return [];
+        }
+
+        $terms = wp_get_object_terms($resource_id, 'resource_product', ['fields' => 'ids']);
+
+        if (is_wp_error($terms)) {
+            return [];
+        }
+
+        $served = [];
+
+        foreach ($terms as $term_id) {
+            $product = (int) get_term_meta((int) $term_id, self::PRODUCT_TERM, true);
+
+            if (isset($held[$product])) {
+                $served[] = $product;
+            }
+        }
+
+        return $served;
     }
 
     /**
@@ -1463,7 +1543,7 @@ final class CADCO_Import_Media_Applier
         $changed = 0;
 
         foreach ($groups as $identity => $group) {
-            $outcome = self::upsert_resource($identity, $group, true);
+            $outcome = self::upsert_resource($identity, $group, true, self::held_product_ids($plan->held()));
 
             if ($outcome === 'created') {
                 $new++;
@@ -1482,9 +1562,10 @@ final class CADCO_Import_Media_Applier
 
         $removed = 0;
         $wanted  = array_flip(array_keys($groups));
+        $held    = self::held_product_ids($plan->held());
 
         foreach (self::importer_resources() as $resource) {
-            if (!isset($wanted[(string) get_post_meta($resource->ID, self::RESOURCE_META, true)])) {
+            if (!isset($wanted[(string) get_post_meta($resource->ID, self::RESOURCE_META, true)]) && !self::serves_held($resource->ID, $held)) {
                 $removed++;
             }
         }

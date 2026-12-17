@@ -2241,6 +2241,56 @@ final class CADCO_Import_View
      *
      * $type is 'error' | 'success' | 'warning'.
      */
+    /**
+     * The rows held back as incomplete, each with what it is missing. Shown
+     * on the review screen in place of "the workbook is clean": the rest of
+     * the workbook will import, these rows will not, and a product one of
+     * them describes stays on the site as it is.
+     */
+    public static function held(CADCO_Import_Report $report): void
+    {
+        $rows = [];
+
+        foreach ($report->held() as $issue) {
+            $where = sprintf(
+                /* translators: 1: sheet name, 2: row number. */
+                __('%1$s, row %2$s', 'cadco-theme'),
+                $issue->sheet,
+                $issue->row === null ? '-' : (string) $issue->row
+            );
+            $rows[$where][] = $issue->column;
+        }
+
+        echo '<div class="cadco-import-message is-warning"><p>';
+        echo esc_html(sprintf(
+            /* translators: %d: number of rows. */
+            _n(
+                '%d row is incomplete and will be held back. Everything else is ready: review the plan below before applying it.',
+                '%d rows are incomplete and will be held back. Everything else is ready: review the plan below before applying it.',
+                count($rows),
+                'cadco-theme'
+            ),
+            count($rows)
+        ));
+        echo '</p><ul class="cadco-import-held">';
+
+        foreach ($rows as $where => $columns) {
+            printf(
+                '<li>%s</li>',
+                esc_html(sprintf(
+                    /* translators: 1: where the row is, 2: the blank columns. */
+                    __('%1$s: %2$s left blank', 'cadco-theme'),
+                    $where,
+                    implode(', ', array_unique($columns))
+                ))
+            );
+        }
+
+        echo '</ul><p>';
+        esc_html_e('A held product that is already on the site is left exactly as it is. Fill in the blanks in the workbook and import again to bring it up to date.', 'cadco-theme');
+        echo '</p></div>';
+    }
+
     public static function notice(string $type, string $message): void
     {
         printf(

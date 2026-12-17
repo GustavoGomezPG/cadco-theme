@@ -119,6 +119,7 @@ final class CADCO_Import_Archive
                     $result['plan']->renames()
                 ),
                 'trashes' => array_map(static fn ($t) => $t['sku'], $result['plan']->trashes()),
+                'held'    => array_map(static fn ($h) => $h['sku'], $result['plan']->helds()),
                 'changes' => $result['changes'],
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
         }
@@ -141,7 +142,7 @@ final class CADCO_Import_Archive
             'issues'   => $result['report']->count(),
             'counts'   => $result['plan'] instanceof CADCO_Import_Plan
                 ? $result['plan']->counts()
-                : ['create' => 0, 'update' => 0, 'rename' => 0, 'trash' => 0, 'untrash' => 0, 'skip' => 0],
+                : ['create' => 0, 'update' => 0, 'rename' => 0, 'trash' => 0, 'untrash' => 0, 'skip' => 0, 'held' => 0],
             'media'         => $media === null ? null : $media->counts(),
             'applied'       => false,
             'restored_from' => $restored_from,
