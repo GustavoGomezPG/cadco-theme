@@ -25,15 +25,73 @@ $is_preview = ! isset($block) || $block === null;
 /* Literal classes so Tailwind's scanner sees them. */
 $surface = ($attributes['surface'] ?? 'tint') === 'paper' ? 'bg-paper' : 'bg-[#e8edf5]';
 
-/** Split a territory into its states, trimmed, with the design's trailing ellipsis dropped. */
-$states_of = static function (string $territory): array {
-    $parts = array_map('trim', explode(',', $territory));
-    $parts = array_map(static fn (string $p): string => rtrim($p, ". \u{2026}"), $parts);
+/*
+ * A territory is written the way Cadco says it -- "Eastern & Middle Tennessee",
+ * "California (north of Bakersfield)", "Mass.", "North & South Carolina" -- and
+ * the card shows it that way. The filter needs whole states instead, or it
+ * offers "Eastern Pennsylvania" and "Western Pennsylvania" as two places and a
+ * visitor in Pittsburgh has to know which half they are in. So each part is
+ * read for the states it names; a part that names none (Canada, Asia Pacific)
+ * is offered as written.
+ */
+$us_states = [
+    'Alabama', 'Alaska', 'Arizona', 'Arkansas', 'California', 'Colorado', 'Connecticut',
+    'Delaware', 'District of Columbia', 'Florida', 'Georgia', 'Hawaii', 'Idaho', 'Illinois',
+    'Indiana', 'Iowa', 'Kansas', 'Kentucky', 'Louisiana', 'Maine', 'Maryland',
+    'Massachusetts', 'Michigan', 'Minnesota', 'Mississippi', 'Missouri', 'Montana',
+    'Nebraska', 'Nevada', 'New Hampshire', 'New Jersey', 'New Mexico', 'New York',
+    'North Carolina', 'North Dakota', 'Ohio', 'Oklahoma', 'Oregon', 'Pennsylvania',
+    'Rhode Island', 'South Carolina', 'South Dakota', 'Tennessee', 'Texas', 'Utah',
+    'Vermont', 'Virginia', 'Washington', 'West Virginia', 'Wisconsin', 'Wyoming',
+];
 
-    return array_values(array_filter($parts, static fn (string $p): bool => '' !== $p));
+/* Longest first, so "West Virginia" is taken before "Virginia" can match inside it. */
+$by_length = $us_states;
+usort($by_length, static fn (string $a, string $b): int => strlen($b) - strlen($a));
+
+/** The states a territory covers, each once, in the order written. */
+$states_of = static function (string $territory) use ($by_length): array {
+    // Saved text fields arrive with "&" stored as "&amp;".
+    $text = html_entity_decode($territory, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+    // "Washington, DC" would otherwise split into the state of Washington and a stray "DC".
+    $text = preg_replace('/\bWashington,?\s*D\.?\s*C\.?(?=\s*(,|$))/i', 'District of Columbia', $text);
+    $text = preg_replace('/\bMass\b\.?/i', 'Massachusetts', (string) $text);
+    // "North & South Carolina" names two states.
+    $text = preg_replace('/\b(North|South)\s*(?:&|and)\s*(North|South)\s+(Carolina|Dakota)\b/i', '$1 $3, $2 $3', (string) $text);
+
+    $found = [];
+
+    foreach (explode(',', (string) $text) as $part) {
+        // A qualifier in brackets narrows a state, it never names another.
+        $part = trim((string) preg_replace('/\([^)]*\)/', '', $part));
+        $part = rtrim($part, ". \u{2026}");
+
+        if ('' === $part) {
+            continue;
+        }
+
+        $rest  = $part;
+        $named = false;
+
+        foreach ($by_length as $state) {
+            $pattern = '/\b' . preg_quote($state, '/') . '\b/i';
+
+            if (preg_match($pattern, $rest)) {
+                $found[$state] = true;
+                $named         = true;
+                $rest          = (string) preg_replace($pattern, '', $rest);
+            }
+        }
+
+        if (! $named) {
+            $found[$part] = true;
+        }
+    }
+
+    return array_keys($found);
 };
 
-/* Every state anybody covers, in alphabetical order, each offered once. */
+/* Every state anybody covers, each offered once: the US states A to Z, then the rest. */
 $allStates = [];
 
 foreach ($reps as $rep) {
@@ -43,7 +101,12 @@ foreach ($reps as $rep) {
 }
 
 $allStates = array_keys($allStates);
-sort($allStates, SORT_NATURAL | SORT_FLAG_CASE);
+usort($allStates, static function (string $a, string $b) use ($us_states): int {
+    $ua = in_array($a, $us_states, true);
+    $ub = in_array($b, $us_states, true);
+
+    return $ua === $ub ? strnatcasecmp($a, $b) : ($ua ? -1 : 1);
+});
 
 $reveal = $is_preview ? '' : 'data-proto-animate="manual" data-cadco-reveal-group';
 
